@@ -1,0 +1,5 @@
+dataset,signal,n_tracklets,n_persons,overall_error,auc,auc_random,auc_minus_random,ci_lo,ci_hi,bonf_lo,bonf_hi,exploratory,helps
+"MEVID confirmation, kept by the 23 px bar",mean_magface_norm,750,50,0.18000,0.05224,0.09000,-0.03776,-0.05517,-0.02125,-0.05909,-0.01910,False,True
+"MEVID confirmation, kept by the 23 px bar",neg_yaw_proxy,750,50,0.18000,0.06176,0.09000,-0.02824,-0.04841,-0.01271,-0.05485,-0.00993,False,True
+"MEVID confirmation, kept by the 23 px bar",mean_laplacian_variance,750,50,0.18000,0.07230,0.09000,-0.01770,-0.03482,-0.00303,-0.03997,-0.00063,False,True
+"MEVID confirmation, kept by the 23 px bar",mean_face_height,750,50,0.18000,0.07869,0.09000,-0.01131,-0.02585,0.00453,-0.02858,0.01028,False,False

@@ -149,5 +149,31 @@ def main():
                                                                 modes_used=used, calibration_modes=modes), indent=1, sort_keys=True))
 
 
+def sensitivity(tag="labpc"):
+    """Not pre-registered (labelled as a sensitivity row in the report): in 5 of the 8 clips the first 300 frames have almost no faces, so the end-to-end
+    rate of section 0.6 D is close to detection alone. Here the per-face costs (medians over the clips that had faces) are combined with the face density of the
+    full demo clips (embedded faces / frames over all 8 clips, from the demo run). Output: outputs/video/phase9/fps_<tag>_sensitivity.csv."""
+    out = ROOT / "outputs/video/phase9"
+    d = pd.read_csv(out / f"fps_{tag}_per_clip.csv")
+    demo = out / "demo"
+    faces = frames = 0
+    for f in (out / "demo_summary").glob("*.json"):
+        s = json.loads(f.read_text())
+        faces += json.loads((demo / s["clip"] / "done_embed.json").read_text())["n_embedded"]
+        frames += s["n_frames"]
+    fpf = faces / frames
+    per = {k: float(d[f"ms_{k}"].dropna().median()) for k in ("embed_wf4m_face", "embed_ms1_face", "magface_face", "aggregate_track", "search_track")}
+    rows = []
+    for m in MODES:
+        for both in (False, True):
+            ms = float(d.ms_decode_resize.median() + d[f"ms_detect_{m}"].median() + fpf * (per["embed_wf4m_face"] + per["magface_face"] + (per["embed_ms1_face"] if both else 0)) + d.ms_track.median())
+            rows.append(dict(mode=m, backbones="WebFace4M + MS1MV2 (F4)" if both else "WebFace4M", faces_per_frame_demo=fpf, median_ms_per_frame=ms, fps=1000 / ms))
+    pd.DataFrame(rows).to_csv(out / f"fps_{tag}_sensitivity.csv", index=False, float_format="%.3f")
+    print(pd.DataFrame(rows).round(3).to_string(index=False))
+
+
 if __name__ == "__main__":
-    main()
+    if "--sensitivity" in sys.argv:
+        sensitivity()
+    else:
+        main()

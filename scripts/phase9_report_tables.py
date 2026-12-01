@@ -49,7 +49,13 @@ def demo():
         rows.append(dict(clip=s["clip"], camera=s.get("camera"), mode=s["mode"], frames=s["n_frames"], face_tracks=s["n_face_tracks"], tracks_5_usable=s["n_tracks_5_usable"],
                          coverage_primary=s["coverage_primary"], coverage_broad=s["coverage_broad"], below_60pct_floor=s["below_floor"], identified=s["identified"], unknown=s["unknown"],
                          low_quality=s["low_quality"], fps_offline=s["fps_offline"]))
-    return md(pd.DataFrame(rows).round(3))
+    d = pd.DataFrame(rows)
+    kept = sum(round((r["coverage_primary"] or 0) * r["tracks_5_usable"]) for r in rows)
+    pooled = dict(clip="all 8 clips (pooled)", camera="", mode="", frames=int(d.frames.sum()), face_tracks=int(d.face_tracks.sum()), tracks_5_usable=int(d.tracks_5_usable.sum()),
+                  coverage_primary=kept / max(int(d.tracks_5_usable.sum()), 1), coverage_broad=None, below_60pct_floor=bool(kept / max(int(d.tracks_5_usable.sum()), 1) < 0.6),
+                  identified=int(d.identified.sum()), unknown=int(d.unknown.sum()), low_quality=int(d.low_quality.sum()),
+                  fps_offline=float(d.frames.sum() / sum(sum(json.loads(f.read_text())["seconds"].values()) for f in files)))
+    return md(pd.concat([d, pd.DataFrame([pooled])], ignore_index=True).round(3))
 
 
 def checks():
@@ -81,12 +87,14 @@ def build():
         ("Part C: paired per-clip difference", js(P / "chokepoint_identity_diff.json")),
         ("Part D: frame rate at 720p, lab PC (end to end)", csv(P / "fps_labpc.csv", 2)),
         ("Part D: per-stage medians, lab PC", csv(P / "fps_labpc_per_clip.csv", 2)),
+        ("Part D: sensitivity, lab PC at the demo's face density (not pre-registered)", csv(P / "fps_labpc_sensitivity.csv", 3)),
         ("Part D: frame rate at 720p, T4 (end to end)", csv(P / "fps_t4.csv", 2)),
         ("Part D: per-stage medians, T4", csv(P / "fps_t4_per_clip.csv", 2)),
         ("Part D: the F4 speed condition", js(P / "fps_condition.json")),
         ("Part E: retrieval, FAISS Flat against HNSW", csv(P / "retrieval.csv", 5)),
         ("Part F: detector mode per MEVA camera (calibration)", js(P / "calibration_modes.json")),
         ("Part F: MEVA demo per clip", demo()),
+        ("Part F: qualitative check of 30 identified demo tracks (one labeler)", csv(P / "demo_check/summary.csv")),
         ("Acceptance checks", checks()),
     ]
     return "\n".join(f"#### {t}\n\n" + (b if b else "_not available yet_") + "\n" for t, b in parts)

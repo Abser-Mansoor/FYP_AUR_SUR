@@ -1,0 +1,10 @@
+{
+ "source": "D:\\FYP_AUR_SUR\\Dataset\\MEVA\\2018-05-18.14-30-00.14-35-00.admin.G329.r13.avi",
+ "frames_sampled": 100,
+ "faces": 7,
+ "face_height_px_p5": 29.1087890625,
+ "face_height_px_p50": 38.097900390625,
+ "face_height_px_p95": 49.46954040527343,
+ "rule": "p5 >= 32 px -> full640, else tiled",
+ "recommended_mode": "tiled"
+}

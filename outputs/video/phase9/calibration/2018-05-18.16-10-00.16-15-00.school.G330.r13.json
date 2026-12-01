@@ -1,0 +1,10 @@
+{
+ "source": "D:\\FYP_AUR_SUR\\Dataset\\MEVA\\2018-05-18.16-10-00.16-15-00.school.G330.r13.avi",
+ "frames_sampled": 101,
+ "faces": 86,
+ "face_height_px_p5": 11.575904846191406,
+ "face_height_px_p50": 15.226730346679688,
+ "face_height_px_p95": 20.439735412597656,
+ "rule": "p5 >= 32 px -> full640, else tiled",
+ "recommended_mode": "tiled"
+}

@@ -171,3 +171,743 @@ Computed on the development split only (2,297 tracklets of 99 train-split person
 - **Exploratory observation, not part of any test:** the mean detector score separates errors strongly in B2 (error 64.5% in its lowest quartile, 14.3% in its highest). It was not among the pre-registered B5 signals and is not used in Phase 9.
 - **Checks so far:** 1 (amended), 3, 4 and 5 pass (`outputs/video/phase9_checks.json`).
 - **Audit:** the 160-tracklet sheet (`outputs/video/mevid/audit/sheet.csv`) goes to two labelers now. The key stays out of git until both label files exist.
+
+## 1. Summary
+- **Final configuration** (frozen in §0b from the development split): AdaFace IR-101 **WebFace4M**, rule **R2** (MagFace-norm weighted mean), quality bar **23 px**, open set at FPIR 0.1, ByteTrack with the face term (λ 0.5).
+  - R2 replaced R4* by the pre-registered fallback: on WebFace4M, R4* is below R2 (−0.0274, CI −0.0405 to −0.0155). R4* is better only on the weaker MS1MV2 backbone.
+- **Both confirmation hypotheses are supported** (891 tracklets of 52 test-split persons, read once after the §0b commit):
+  - H1, closed-set Rank-1: 0.6207 (Phase 8 MS1MV2 R1) → 0.7340, +0.1134 (CI +0.0838 to +0.1511).
+  - H2, open-set TPIR1 at FPIR 0.1: 0.5424 → 0.6326, +0.0902 (CI +0.0708 to +0.1342).
+- **Error investigation.**
+  - Error rises steeply as faces get smaller: 60% at 16–20 px, 17% at ≥ 48 px (development).
+  - It also rises with low detector score, blur, few usable faces, and on two cameras (339 and 424).
+  - 38% of errors have the true identity at rank 2–5 (near misses); 37% have it beyond rank 20.
+  - None of the five pre-registered fixes helped. Frame filtering, fusion with MS1MV2 and cohort normalisation made results worse. The error reduction in Phase 9 comes from the backbone change.
+- **Quality bar at 23 px:**
+
+  | Split | Tracklets kept | Error of kept tracklets |
+  |---|---|---|
+  | Confirmation | 84.2% | 18.0% (CI 11.0–28.1) |
+  | Development | 69.6% | 24.4% (CI 20.3–29.3) |
+
+  - The error is lower than Phase 8 (39.5% at the same bar) but still high: about one kept track in five is misidentified.
+  - The error-vs-coverage curve is not monotone. Error is lowest at 28–32 px (about 14.6%) and rises again for the largest faces, so the operating point is a policy choice.
+- **Abser's concern is confirmed.** Within the tracklets the bar keeps, face height no longer predicts errors on the confirmation split. The MagFace norm does on both splits (confirmation: −0.0378, Bonferroni CI −0.0591 to −0.0191), and yaw and blur do too. A second gate on the MagFace norm is proposed for after Phase 9 (§0.5); it is not adopted here.
+- **ChokePoint end-to-end (not held out):** the face term on WebFace4M behaves like the MS1MV2 one. ByteTrack IDF1 under S1–S3 is 0.754 / 0.780 / 0.801, against 0.733 / 0.558 / 0.242 without the face term, so no decision is needed. Open-set track identity matches the Phase 8 configuration (+0.0036, CI +0.00005 to +0.0106); both are at ceiling because ChokePoint faces are large, and none falls under the 23 px bar.
+- **Frame rate (lab PC, 720p, batch 1):** 49 fps in `full640`, 14 fps in `full1280` and **9.4 fps in `tiled`**, the mode calibration gives all 8 MEVA cameras. The pipeline is just under the 10 fps demo floor; detection takes about 100 of the 107 ms per frame. At the demo clips' face density the rate is 8.8 fps (sensitivity row). These rates were measured while another program (BitTorrent) loaded the disk. T4 row: pending (Colab run by Umar).
+- **Retrieval:** at 10⁴ entries, HNSW returns the same top-1 as exact search for 91.6% of probes and queries in 0.21 ms instead of 0.54 ms (batch 1, one thread). At 10² and 10³ it is exact or nearly so (100% and 99.1%). Low-resolution TinyFace padding lowers Rank-1 as the gallery grows, as stated in §0.8.
+- **MEVA demo (8 cameras, 72,000 frames):** 171 face tracks; 62 identified, 62 unknown, 47 low quality. Primary coverage is 81.6% pooled, and no clip is below the 60% floor. The offline rate is 10.4 fps pooled. Identity on MEVA is qualitative: no labels exist. The 30-track check is pending.
+
+## 2. What was built
+- `configs/video.yaml` block `final`; WebFace4M alias `adaface_wf4m` (`recognizer_arch`, `recognizer_flip`).
+- `src/video/embed.py` (alias, `quality=False`), `src/video/pipeline.py` (named embed output), `src/video/identify.py` (template → bar → search → label), `src/video/index.py` (FAISS Flat/HNSW).
+- `scripts/phase9_embed.py` (WebFace4M re-embedding in `envs/video`, the resolution-matched gallery, TinyFace cohort and padding), `scripts/mevid_errors.py` (Part B, gated confirmation), `scripts/mevid_audit.py` (B3), `scripts/phase9_chokepoint.py` (Part C), `scripts/phase9_fps.py` (Part D), `scripts/phase9_retrieval.py` (Part E), `scripts/video_demo.py` (Part F), `scripts/phase9_checks.py`, `scripts/phase9_report_tables.py`, `scripts/phase9_prereg_numbers.py`.
+- `scripts/video_tracker_stress.py --lam 0.5 --backbone webface4m`.
+
+## 3. Acceptance checks
+All results are in `outputs/video/phase9_checks.json`.
+
+| Check | Status | Notes |
+|---|---|---|
+| 1 | pass (amended before the §0 commit, §0.7) | Same network given identical crops: cosine ≥ 0.9999995. |
+| 2 | pass | The λ = 0 tracker table equals Phase 7 byte for byte (SHA-256 5097c822…). The default embedder gives the stored Phase 6 embeddings and MagFace norms exactly on 100 seeded ChokePoint faces. |
+| 3 | pass | Pipeline templates equal `aggregate.py` (R2), 50 of 50. |
+| 4 | pass | Quality-bar unit test. |
+| 5 | pass | FAISS Flat equals exact search, synthetic and on the 3,188 real probes at every gallery size. |
+| 6 | after the final commit | Persons are disjoint (99 development, 52 confirmation; counted by the check). The order check needs the confirmation files committed after ee9534f. |
+| 7 | pass | Byte-identical reruns: development stage, confirmation recomputed into a temporary folder, retrieval (apart from timings), and the demo tracks and labels for G507. |
+
+Check 2's first formal run failed (75 of 100 faces identical). The check embedded each face alone, while the pipeline embeds all faces of a frame together, and the batch size changes the last bits on the GPU (cosine ≥ 0.9999998). With the pipeline's batch, all 100 are identical. The check was corrected; the pipeline code was not changed.
+
+## 4. Part B: error investigation (development split)
+- **B1.** WebFace4M single-frame Rank-1 is 0.4372; R1 0.6522, R2 0.6569, R4* 0.6295. MS1MV2 reference: single 0.2923, R1 0.4458, R2 0.4567, R4* 0.4737. The fallback test is in §0b.
+- **B2.** Error of the default (34.3% overall) by:
+  - face height: 60.0% (16–20 px), 46.4% (20–24), 36.4% (24–32), 25.1% (32–48), 16.9% (≥ 48);
+  - Laplacian variance quartiles: 49.0% → 20.0%;
+  - detector score quartiles: 64.5% → 14.3%;
+  - usable faces: 55.7% (5–12) → 20.4% (39–50).
+  
+  Other patterns:
+  - The yaw proxy is U-shaped: lowest error in its second quartile, highest in its fourth.
+  - Persons with larger gallery faces have more errors (30.4% → 41.5% by quartile of the best gallery face height). A resolution gap between gallery and probe is a plausible cause, but F2, which aimed at it, did not help clearly.
+  - Two cameras stand out: 339 (83.8%) and 424 (70.9%).
+  - 29.8% of errors come from the worst 10% of persons.
+  - One confusion pattern recurs: predicted person 230 appears in 5 of the 10 most frequent confusions.
+- **B3 audit.** Pending: two labelers, 160 montages (`outputs/video/mevid/audit/`). The agreement and taxonomy tables are injected below once `scripts/mevid_audit.py --agreement` has run.
+- **B4 fixes.** None adopted (§0b). Two of them hurt:
+  - The frame filter removed informative faces.
+  - Cohort normalisation with low-resolution TinyFace crops lowered the score of exactly the hard, low-resolution probes.
+- **B5 (development):** all four signals help within the kept tracklets; the MagFace norm most.
+
+## 5. Confirmation (test-split persons, one look)
+- H1 and H2 as in the summary.
+- **Coverage at 23 px:** 84.2% (CI 78.6–88.7), above the expected ~74% from Phase 8. The confirmation split has fewer very small faces: the 25th percentile of mean face height is 26.7 px there, against 21.6 px on development (means 38.2 and 39.1 px). The threshold stays at 23 px (D2a).
+- **Error of the kept tracklets:** 18.0% (CI 11.0–28.1), against 26.6% over all confirmation tracklets.
+- **Curve:**
+
+  | Threshold | Coverage | Error of kept tracklets |
+  |---|---|---|
+  | 16 px | 100% | 26.6% |
+  | 20 px | 90.7% | 22.2% |
+  | 23 px | 84.2% | 18.0% |
+  | 28 px | 72.1% | 14.6% |
+  | 32 px | 61.2% | 14.7% |
+  | 40 px | 36.6% | 18.7% |
+  | 48 px | 25.5% | 21.1% |
+
+  Raising the bar beyond 28–32 px makes things worse. The largest faces are near the camera and steeper in pose (B2 yaw pattern).
+- **B5 (confirmation):** the MagFace norm helps (−0.0378), yaw proxy (−0.0282) and Laplacian (−0.0177) also help; face height does not (−0.0113, Bonferroni CI −0.0286 to +0.0103).
+
+## 6. Part C: ChokePoint end-to-end
+- **Face term on WebFace4M cosines** (λ 0.5, ByteTrack; `outputs/video/phase9/tracker_face/lam0.5_webface4m/summary.csv`):
+
+  | Condition | IDF1, WebFace4M face term | IDF1, MS1MV2 face term (Phase 8) | IDF1, λ = 0 |
+  |---|---|---|---|
+  | S0 | 0.706 | 0.706 | 0.706 |
+  | S1 | 0.754 | 0.754 | 0.733 |
+  | S2 | 0.780 | 0.784 | 0.558 |
+  | S3 | 0.801 | 0.806 | 0.242 |
+  | S4 | 0.681 | 0.682 | 0.682 |
+  | S5 | 0.652 | 0.653 | 0.652 |
+
+  ID switches per clip stay near zero under S1–S3. The §0.6 rule needs no decision.
+- **Open-set track identity at FPIR 0.1** (SC clips, 5 rotated folds; same folds as Phase 8 Part D): final configuration (WebFace4M, R2, WebFace4M face term) against Phase 8 (MS1MV2, R1, MS1MV2 face term).
+  - Identical under S0–S4 (0.864 to 0.898).
+  - Under S5, 0.884 against 0.863.
+  - Paired per-clip difference over S0–S5: +0.0036 (CI +0.00005 to +0.0106, 24 clips).
+  - ChokePoint stays at ceiling for both backbones (large faces). No ChokePoint track falls under the 23 px bar.
+
+## 7. Part D: frame rate
+- **Per-stage medians, lab PC** (`fps_labpc_per_clip.csv`, 300 frames per clip at 720p):
+
+  | Stage | Median time |
+  |---|---|
+  | Decode and resize | 4–6 ms per frame |
+  | Detect, `full640` | 14–23 ms per frame |
+  | Detect, `full1280` | 62–71 ms per frame |
+  | Detect, `tiled` | 97–120 ms per frame |
+  | Align + WebFace4M | 5–16 ms per face |
+  | Align + MS1MV2 (flip) | 10–32 ms per face |
+  | MagFace norm | 5–16 ms per face |
+  | ByteTrack with the face term | 0.1–0.8 ms per frame |
+  | Aggregate | under 0.1 ms per track |
+  | Search | under 0.1 ms per track |
+
+  Per-face costs fall as more faces share a batch.
+- **End to end** (pre-registered, from the medians): 49.3 fps (`full640`), 14.3 fps (`full1280`), 9.4 fps (`tiled`). Adding MS1MV2 (F4) changes almost nothing here, because 5 of the 8 clips have almost no faces in their first 300 frames.
+- **Sensitivity row (not pre-registered):** at the demo's face density (0.36 faces per frame), 37.2 / 13.0 / 8.8 fps with WebFace4M, and 28.3 / 11.7 / 8.2 fps with both backbones.
+- **F4 speed condition:** not met (9.4 fps in `tiled`, under 10). F4 was already rejected on accuracy.
+- **Caveat:** the lab-PC timings were taken while BitTorrent loaded disk D: (not stopped: it is not the team's to stop). Decode and detect may be slightly slower than on an idle machine.
+- **T4:** pending. Umar runs the Colab notebook (`research/Sprint_Notes/Phase9_T4_fps_runbook.md`).
+
+## 8. Part E: retrieval
+- **Rank-1 against the MEVID identity:**
+  - 10²: 0.435 for both indexes. Only 100 of the 170 persons are in the gallery, so probes of the other persons count as misses.
+  - 10³: 0.429 (Flat) vs 0.422 (HNSW).
+  - 10⁴: 0.361 vs 0.297.
+- **HNSW top-1 agreement with Flat:** 100%, 99.1% and 91.6%.
+- **Median query time:** 0.016 / 0.034 / 0.540 ms (Flat) vs 0.016 / 0.040 / 0.208 ms (HNSW).
+- **Index build time at 10⁴:** 3.2 s (HNSW) vs 0.01 s (Flat).
+- **Recommendation:** use exact Flat search up to about 10⁴ identities; the query time is negligible next to detection.
+
+## 9. Part F: MEVA demo
+- **Detector mode:** the calibration gives `tiled` for all 8 cameras (5th percentile of face height below 32 px).
+- **Per clip** (`demo_summary/`):
+
+  | Camera | Face tracks | Tracks with ≥ 5 usable faces | Coverage | Identified / unknown / low quality | Offline fps |
+  |---|---|---|---|---|---|
+  | G329 | 1 | 0 | n/a | 0 / 1 / 0 | 18.8 |
+  | G330 | 58 | 39 | 61.5% | 2 / 23 / 33 | 11.5 |
+  | G340 | 7 | 3 | 100% | 2 / 2 / 3 | 15.0 |
+  | G505 | 5 | 3 | 66.7% | 2 / 2 / 1 | 12.4 |
+  | G507 | 51 | 47 | 85.1% | 32 / 11 / 8 | 7.0 |
+  | G508 | 12 | 11 | 100% | 2 / 10 / 0 | 11.0 |
+  | G509 | 28 | 26 | 100% | 19 / 9 / 0 | 7.5 |
+  | G639 | 9 | 7 | 71.4% | 3 / 4 / 2 | 8.8 |
+
+  - **G329:** its 5 minutes show one face track. The clip was drawn by the seeded rule before any run.
+  - **Pooled:** 81.6% coverage, no clip below the 60% floor (D2a), 10.4 fps offline.
+- **Many tracks are "unknown".** MEVA shows people who are not in the 170-person MEVID gallery, so this is the expected behaviour of an open-set system. It is not a measured error rate.
+- **Qualitative check:** 30 seeded identified tracks, each shown next to the predicted person's check-in photo (`outputs/video/phase9/demo_check/`). Pending: one team member labels them same / different / unsure.
+- **Videos:** the annotated videos stay on the lab PC (`outputs/video/phase9/demo/`, gitignored).
+
+## 10. Limitations
+- D3 and D4 were chosen on all of MEVID in Phase 8. Only the Phase 9 fixes and the rule fallback were decided without the confirmation persons.
+- The confirmation split has fewer very small faces than development, so its coverage is higher than expected; the 23 px threshold was not changed.
+- MEVID tracklets come from MEVID's own tracking, and the faces are body-chip crops.
+- ChokePoint is not held out.
+- The MEVA demo has no identity labels.
+- The retrieval padding uses low-resolution TinyFace crops.
+- The detector-score observation is exploratory.
+
+## 11. Decisions for Phase 10
+1. **Final pipeline:** WebFace4M, R2, quality bar 23 px, ByteTrack with the face term (λ 0.5), FPIR 0.1, exact (Flat) search. This is the configuration for the Phase 10 thesis and demo.
+2. **Second quality gate (Abser):** the MagFace norm predicts errors among the tracks the bar keeps, on both splits; face height does not on confirmation. If adopted, its threshold must be pre-registered on new data, or on development only, before any further test.
+3. **Bar level:** confirmation error is lowest at 28–32 px (14.6%) and rises for the largest faces. Moving the bar now would be a data-driven change after the one look, so 23 px stays. A different bar needs new data.
+4. **Speed (Abser):** the lab PC runs `tiled` at 9.4 fps, under the 10 fps floor. Two options are backed by data:
+   - detect on every 2nd frame: the S1 stress condition keeps IDF1 at 0.754 with the face term;
+   - use `full1280` (14 fps) on cameras where small faces matter less.
+
+   Choosing between them is a policy call; no tuning on MEVID.
+5. **Exploratory lead for future work:** the detector score separates errors strongly (B2). It was not tested here.
+6. **Environment maintenance for the Phase 10 reproduce-from-scratch check:** `envs/video` has two cuDNN versions (torch cu126 and onnxruntime's cu13 9.27). The popup is suppressed (`src/video/detect.py`), but aligning the packages belongs to the clean-checkout test.
+7. **Still deferred:** YouTube Faces usage terms, appendix T2, PaSC (access blocked).
+
+## 12. Result tables
+<!-- TABLES:BEGIN -->
+
+#### Pre-registration numbers (from Phase 8 outputs)
+
+```
+{
+ "at_px": {
+  "20": {
+   "coverage": 0.8422208281053952,
+   "error_kept_ms1mv2_r1": 0.4439478584729981
+  },
+  "21": {
+   "coverage": 0.7986198243412798,
+   "error_kept_ms1mv2_r1": 0.4230164964650432
+  },
+  "22": {
+   "coverage": 0.7694479297365119,
+   "error_kept_ms1mv2_r1": 0.4113330615572768
+  },
+  "23": {
+   "coverage": 0.7365119196988708,
+   "error_kept_ms1mv2_r1": 0.39480408858603067
+  },
+  "24": {
+   "coverage": 0.7089084065244667,
+   "error_kept_ms1mv2_r1": 0.3902654867256637
+  }
+ },
+ "median_mean_face_height_px": 33.444500000000005,
+ "n_tracklets": 3188,
+ "overall_error_ms1mv2_r1": 0.5053324968632371,
+ "p25_mean_face_height_px": 22.658
+}
+```
+
+#### B1 and B4: rules and fixes on the development split
+
+| part | backbone | rule | n_tracklets | n_persons | single_rank1 | rank1 | minus_single | ci_lo | ci_hi | note | fix | default_rank1 | minus_default | bonf_lo | bonf_hi | adopted | metric |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| B1 | wf | R1 | 2297.0 | 99.0 | 0.4372 | 0.6522 | 0.215 | 0.1974 | 0.2333 |  |  |  |  |  |  |  |  |
+| B1 | wf | R2 | 2297.0 | 99.0 | 0.4372 | 0.6569 | 0.2197 | 0.2027 | 0.2376 |  |  |  |  |  |  |  |  |
+| B1 | wf | R4* | 2297.0 | 99.0 | 0.4372 | 0.6295 | 0.1923 | 0.1756 | 0.2083 |  |  |  |  |  |  |  |  |
+| B1 | ms1 | R1 | 2297.0 | 99.0 | 0.2923 | 0.4458 | 0.1535 | 0.1347 | 0.173 |  |  |  |  |  |  |  |  |
+| B1 | ms1 | R2 | 2297.0 | 99.0 | 0.2923 | 0.4567 | 0.1644 | 0.1446 | 0.1855 |  |  |  |  |  |  |  |  |
+| B1 | ms1 | R4* | 2297.0 | 99.0 | 0.2923 | 0.4737 | 0.1814 | 0.1597 | 0.2036 |  |  |  |  |  |  |  |  |
+| B1 D3 fallback test | wf | R4* minus R2 |  |  |  |  | -0.0274 | -0.0405 | -0.0155 | fallback applies: True; default rule = R2 |  |  |  |  |  |  |  |
+| B4 | wf | R2 |  |  |  | 0.6448 |  | -0.0223 | -0.0025 |  | F1_frame_filter | 0.6569 | -0.0122 | -0.024 | -0.0004 | False |  |
+| B4 | wf | R2 |  |  |  | 0.6639 |  | -0.0041 | 0.0191 |  | F2_resmatched_gallery | 0.6569 | 0.007 | -0.007 | 0.0207 | False |  |
+| B4 | wf | R2 |  |  |  | 0.6526 |  | -0.0124 | 0.0031 |  | F3_flip | 0.6569 | -0.0044 | -0.0156 | 0.0061 | False |  |
+| B4 | wf | R2 |  |  |  | 0.596 |  | -0.0755 | -0.0462 |  | F4_fusion | 0.6569 | -0.061 | -0.0804 | -0.0425 | False (subject to the 10 fps condition, Part D) |  |
+| B4 | wf | R2 |  |  |  | 0.3725 |  | -0.1428 | -0.087 |  | F5_cohort_norm | 0.4945 | -0.1219 |  |  | False | TPIR1@FPIR0.1 (5 folds of development persons) |
+
+#### B2: error decomposition on the development split
+
+| factor | level | n | error |
+|---|---|---|---|
+| mean face height (px) | 16-20 | 420 | 0.6 |
+| mean face height (px) | 20-24 | 349 | 0.4642 |
+| mean face height (px) | 24-32 | 363 | 0.3636 |
+| mean face height (px) | 32-48 | 549 | 0.2514 |
+| mean face height (px) | 48-up | 616 | 0.1688 |
+| yaw proxy | (0.0197, 0.229] | 575 | 0.3652 |
+| yaw proxy | (0.229, 0.54] | 574 | 0.2892 |
+| yaw proxy | (0.54, 1.595] | 574 | 0.324 |
+| yaw proxy | (1.595, 1602.05] | 574 | 0.3937 |
+| Laplacian variance | (2.466, 16.967] | 575 | 0.4904 |
+| Laplacian variance | (16.967, 30.545] | 574 | 0.399 |
+| Laplacian variance | (30.545, 62.598] | 574 | 0.2822 |
+| Laplacian variance | (62.598, 831.882] | 574 | 0.2004 |
+| detector score | (0.507, 0.63] | 575 | 0.6452 |
+| detector score | (0.63, 0.685] | 574 | 0.378 |
+| detector score | (0.685, 0.738] | 574 | 0.2056 |
+| detector score | (0.738, 0.875] | 574 | 0.1429 |
+| usable faces | (4.999, 12.0] | 578 | 0.5571 |
+| usable faces | (12.0, 24.0] | 585 | 0.3573 |
+| usable faces | (24.0, 38.0] | 571 | 0.2487 |
+| usable faces | (38.0, 50.0] | 563 | 0.2043 |
+| best gallery face height (px) | (193.373, 247.716] | 585 | 0.3043 |
+| best gallery face height (px) | (247.716, 279.559] | 569 | 0.3093 |
+| best gallery face height (px) | (279.559, 358.122] | 594 | 0.3468 |
+| best gallery face height (px) | (358.122, 809.866] | 549 | 0.4153 |
+| camera | 299 | 136 | 0.4412 |
+| camera | 300 | 28 | 0.3214 |
+| camera | 326 | 131 | 0.1145 |
+| camera | 329 | 92 | 0.2826 |
+| camera | 330 | 126 | 0.3889 |
+| camera | 331 | 202 | 0.2624 |
+| camera | 339 | 80 | 0.8375 |
+| camera | 340 | 80 | 0.4625 |
+| camera | 341 | 4 | 0.5 |
+| camera | 419 | 198 | 0.1667 |
+| camera | 420 | 355 | 0.2958 |
+| camera | 421 | 334 | 0.3323 |
+| camera | 423 | 18 | 0.1667 |
+| camera | 424 | 79 | 0.7089 |
+| camera | 505 | 59 | 0.1017 |
+| camera | 506 | 196 | 0.5561 |
+| camera | 508 | 170 | 0.2765 |
+| camera | 509 | 4 | 0.0 |
+| camera | 638 | 5 | 0.0 |
+
+#### B2: summary (ranks, concentration, confusions, adoption)
+
+```
+{
+ "adopted": {
+  "F1_frame_filter": false,
+  "F2_resmatched_gallery": false,
+  "F3_flip": false,
+  "F4_fusion": false,
+  "F5_cohort_norm": false
+ },
+ "default_rule": "R2",
+ "error": 0.34305616020896823,
+ "fallback": true,
+ "n_errors": 788,
+ "n_tracklets": 2297,
+ "share_errors_from_worst_10pct_persons": 0.2982233502538071,
+ "share_errors_true_rank_2_to_5": 0.37944162436548223,
+ "share_errors_true_rank_above_20": 0.3730964467005076,
+ "top_confusions": [
+  {
+   "n": 22,
+   "predicted": 69,
+   "true": 15
+  },
+  {
+   "n": 15,
+   "predicted": 71,
+   "true": 9
+  },
+  {
+   "n": 15,
+   "predicted": 201,
+   "true": 49
+  },
+  {
+   "n": 10,
+   "predicted": 72,
+   "true": 42
+  },
+  {
+   "n": 9,
+   "predicted": 230,
+   "true": 82
+  },
+  {
+   "n": 8,
+   "predicted": 230,
+   "true": 92
+  },
+  {
+   "n": 8,
+   "predicted": 99,
+   "true": 2
+  },
+  {
+   "n": 7,
+   "predicted": 230,
+   "true": 54
+  },
+  {
+   "n": 7,
+   "predicted": 230,
+   "true": 57
+  },
+  {
+   "n": 6,
+   "predicted": 230,
+   "true": 83
+  }
+ ]
+}
+```
+
+#### B3: audit agreement (Cohen's kappa)
+
+_not available yet_
+
+#### B3: audit taxonomy (both labelers agree)
+
+_not available yet_
+
+#### B5: residual quality test, development
+
+| dataset | signal | n_tracklets | n_persons | overall_error | auc | auc_random | auc_minus_random | ci_lo | ci_hi | bonf_lo | bonf_hi | exploratory | helps |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| MEVID development, kept by the 23 px bar | mean_magface_norm | 1598 | 98 | 0.2441 | 0.0958 | 0.122 | -0.0262 | -0.0334 | -0.0192 | -0.0358 | -0.0172 | False | True |
+| MEVID development, kept by the 23 px bar | neg_yaw_proxy | 1598 | 98 | 0.2441 | 0.1094 | 0.122 | -0.0127 | -0.0191 | -0.0052 | -0.0213 | -0.0037 | False | True |
+| MEVID development, kept by the 23 px bar | mean_laplacian_variance | 1598 | 98 | 0.2441 | 0.1119 | 0.122 | -0.0102 | -0.0173 | -0.0032 | -0.0192 | -0.0014 | False | True |
+| MEVID development, kept by the 23 px bar | mean_face_height | 1598 | 98 | 0.2441 | 0.1072 | 0.122 | -0.0148 | -0.0215 | -0.0084 | -0.0229 | -0.0074 | False | True |
+
+#### Combination on development and the frozen configuration (section 0b)
+
+| config | rank1 |
+|---|---|
+| default | 0.6569 |
+
+```
+{
+ "adopted_fixes": [],
+ "bar_px": 23.0,
+ "cohort_norm": false,
+ "config": {
+  "backbone": "wf",
+  "filt": false,
+  "flip": false,
+  "fusion": false,
+  "gallery": "native",
+  "rule": "R2"
+ },
+ "demo_threshold": 0.268985657683095,
+ "f4_fps_condition": null,
+ "fpir": 0.1,
+ "gallery_bar_px": 48
+}
+```
+
+#### H1 and H2 on the confirmation split
+
+| hypothesis | n_tracklets | n_persons | final | baseline | difference | ci_lo | ci_hi | supported |
+|---|---|---|---|---|---|---|---|---|
+| H1 closed-set Rank-1, final minus Phase 8 baseline (MS1MV2 R1) | 891 | 52 | 0.734 | 0.6206 | 0.1134 | 0.0838 | 0.1511 | True |
+| H2 open-set TPIR1 at FPIR 0.1, final minus baseline (5 folds of confirmation persons, paired bootstrap) | 891 | 52 | 0.6326 | 0.5424 | 0.0902 | 0.0708 | 0.1342 | True |
+
+#### Coverage and error at 23 px, confirmation
+
+```
+{
+ "bar_px": 23.0,
+ "coverage": 0.8417508417508418,
+ "coverage_ci": [
+  0.7857904659305144,
+  0.8873393294610874
+ ],
+ "error_all": 0.265993265993266,
+ "error_kept": 0.18,
+ "error_kept_ci": [
+  0.10983021825853992,
+  0.2813306917739644
+ ],
+ "n_tracklets": 891,
+ "split": "conf"
+}
+```
+
+#### Coverage and error at 23 px, development
+
+```
+{
+ "bar_px": 23.0,
+ "coverage": 0.695690030474532,
+ "coverage_ci": [
+  0.6492335986376612,
+  0.7460204875104302
+ ],
+ "error_all": 0.34305616020896823,
+ "error_kept": 0.24405506883604505,
+ "error_kept_ci": [
+  0.20264245198813738,
+  0.29296792669605914
+ ],
+ "n_tracklets": 2297,
+ "split": "dev"
+}
+```
+
+#### Error against coverage, confirmation
+
+By pixel threshold:
+
+| threshold_px | coverage | error_kept |
+|---|---|---|
+| 16.0 | 1.0 | 0.266 |
+| 17.0 | 0.9921 | 0.2613 |
+| 18.0 | 0.9697 | 0.2512 |
+| 19.0 | 0.945 | 0.2411 |
+| 20.0 | 0.9068 | 0.2215 |
+| 21.0 | 0.8799 | 0.2079 |
+| 22.0 | 0.8563 | 0.194 |
+| 23.0 | 0.8418 | 0.18 |
+| 24.0 | 0.8216 | 0.168 |
+| 25.0 | 0.7924 | 0.1544 |
+| 26.0 | 0.7722 | 0.1483 |
+| 27.0 | 0.7475 | 0.1441 |
+| 28.0 | 0.7205 | 0.1464 |
+| 29.0 | 0.6947 | 0.147 |
+| 30.0 | 0.661 | 0.1477 |
+| 31.0 | 0.642 | 0.1468 |
+| 32.0 | 0.6117 | 0.1468 |
+| 33.0 | 0.5679 | 0.1561 |
+| 34.0 | 0.5309 | 0.1628 |
+| 35.0 | 0.4871 | 0.1705 |
+| 36.0 | 0.4635 | 0.1719 |
+| 37.0 | 0.4355 | 0.1804 |
+| 38.0 | 0.413 | 0.1875 |
+| 39.0 | 0.3794 | 0.1864 |
+| 40.0 | 0.3659 | 0.1871 |
+| 41.0 | 0.3502 | 0.1859 |
+| 42.0 | 0.3367 | 0.19 |
+| 43.0 | 0.3221 | 0.1916 |
+| 44.0 | 0.3075 | 0.1934 |
+| 45.0 | 0.3019 | 0.197 |
+| 46.0 | 0.2884 | 0.1984 |
+| 47.0 | 0.2705 | 0.2033 |
+| 48.0 | 0.2548 | 0.2114 |
+
+By rejected fraction (lowest mean face height first):
+
+| rejected_fraction | coverage | error_kept |
+|---|---|---|
+| 0.0 | 1.0 | 0.266 |
+| 0.05 | 0.95 | 0.242 |
+| 0.1 | 0.9 | 0.217 |
+| 0.15 | 0.85 | 0.1887 |
+| 0.2 | 0.8 | 0.1585 |
+| 0.25 | 0.75 | 0.1465 |
+| 0.3 | 0.7 | 0.1474 |
+| 0.35 | 0.65 | 0.1466 |
+| 0.4 | 0.6 | 0.1477 |
+| 0.45 | 0.55 | 0.1609 |
+| 0.5 | 0.5 | 0.1682 |
+
+#### Error against coverage, development
+
+By pixel threshold:
+
+| threshold_px | coverage | error_kept |
+|---|---|---|
+| 16.0 | 1.0 | 0.3431 |
+| 17.0 | 0.9708 | 0.3363 |
+| 18.0 | 0.9134 | 0.3136 |
+| 19.0 | 0.8611 | 0.2983 |
+| 20.0 | 0.8172 | 0.2856 |
+| 21.0 | 0.7671 | 0.265 |
+| 22.0 | 0.7357 | 0.2562 |
+| 23.0 | 0.6957 | 0.2441 |
+| 24.0 | 0.6652 | 0.2448 |
+| 25.0 | 0.6382 | 0.2422 |
+| 26.0 | 0.6143 | 0.2325 |
+| 27.0 | 0.5877 | 0.2267 |
+| 28.0 | 0.5703 | 0.2237 |
+| 29.0 | 0.5533 | 0.2195 |
+| 30.0 | 0.539 | 0.2165 |
+| 31.0 | 0.5207 | 0.2107 |
+| 32.0 | 0.5072 | 0.2077 |
+| 33.0 | 0.488 | 0.2061 |
+| 34.0 | 0.4728 | 0.2007 |
+| 35.0 | 0.4576 | 0.2027 |
+| 36.0 | 0.4406 | 0.2006 |
+| 37.0 | 0.4275 | 0.2016 |
+| 38.0 | 0.4084 | 0.1962 |
+| 39.0 | 0.3936 | 0.187 |
+| 40.0 | 0.3796 | 0.1835 |
+| 41.0 | 0.364 | 0.1794 |
+| 42.0 | 0.3465 | 0.1784 |
+| 43.0 | 0.3287 | 0.1735 |
+| 44.0 | 0.3178 | 0.1726 |
+| 45.0 | 0.3095 | 0.173 |
+| 46.0 | 0.2965 | 0.1703 |
+| 47.0 | 0.2852 | 0.1725 |
+| 48.0 | 0.2682 | 0.1688 |
+
+By rejected fraction (lowest mean face height first):
+
+| rejected_fraction | coverage | error_kept |
+|---|---|---|
+| 0.0 | 1.0 | 0.3431 |
+| 0.05 | 0.95 | 0.328 |
+| 0.1 | 0.9 | 0.3095 |
+| 0.15 | 0.85 | 0.296 |
+| 0.2 | 0.8 | 0.2791 |
+| 0.25 | 0.75 | 0.26 |
+| 0.3 | 0.7 | 0.2456 |
+| 0.35 | 0.65 | 0.2436 |
+| 0.4 | 0.6 | 0.2306 |
+| 0.45 | 0.55 | 0.2199 |
+| 0.5 | 0.5 | 0.208 |
+
+#### B5: residual quality test, confirmation
+
+| dataset | signal | n_tracklets | n_persons | overall_error | auc | auc_random | auc_minus_random | ci_lo | ci_hi | bonf_lo | bonf_hi | exploratory | helps |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| MEVID confirmation, kept by the 23 px bar | mean_magface_norm | 750 | 50 | 0.18 | 0.0522 | 0.09 | -0.0378 | -0.0552 | -0.0213 | -0.0591 | -0.0191 | False | True |
+| MEVID confirmation, kept by the 23 px bar | neg_yaw_proxy | 750 | 50 | 0.18 | 0.0618 | 0.09 | -0.0282 | -0.0484 | -0.0127 | -0.0548 | -0.0099 | False | True |
+| MEVID confirmation, kept by the 23 px bar | mean_laplacian_variance | 750 | 50 | 0.18 | 0.0723 | 0.09 | -0.0177 | -0.0348 | -0.003 | -0.04 | -0.0006 | False | True |
+| MEVID confirmation, kept by the 23 px bar | mean_face_height | 750 | 50 | 0.18 | 0.0787 | 0.09 | -0.0113 | -0.0258 | 0.0045 | -0.0286 | 0.0103 | False | False |
+
+#### Part A/C: ChokePoint tracker with the WebFace4M face term (IDF1, HOTA, ID switches)
+
+| cond | tracker | IDF1 | HOTA | AssA | DetA | IDSW | n_tracks |
+|---|---|---|---|---|---|---|---|
+| S0 | botsort | 0.6993 | 0.4777 | 0.5133 | 0.4481 | 0.0 | 1863 |
+| S0 | bytetrack | 0.7059 | 0.4844 | 0.5196 | 0.4549 | 0.0 | 1778 |
+| S1 | botsort | 0.7124 | 0.5013 | 0.5525 | 0.4604 | 0.0278 | 4714 |
+| S1 | bytetrack | 0.7539 | 0.529 | 0.5667 | 0.498 | 0.0 | 1687 |
+| S2 | botsort | 0.7162 | 0.513 | 0.5751 | 0.4642 | 0.1111 | 4474 |
+| S2 | bytetrack | 0.7799 | 0.5501 | 0.5855 | 0.5213 | 0.0 | 1566 |
+| S3 | botsort | 0.7108 | 0.525 | 0.6081 | 0.462 | 0.625 | 3642 |
+| S3 | bytetrack | 0.8008 | 0.5709 | 0.6082 | 0.5415 | 0.0139 | 1404 |
+| S4 | botsort | 0.6738 | 0.4497 | 0.4823 | 0.4225 | 0.3194 | 2094 |
+| S4 | bytetrack | 0.6809 | 0.4558 | 0.4877 | 0.4291 | 0.0972 | 1793 |
+| S5 | botsort | 0.6449 | 0.4178 | 0.4474 | 0.3931 | 0.8194 | 2357 |
+| S5 | bytetrack | 0.6521 | 0.423 | 0.4518 | 0.399 | 0.1667 | 1815 |
+
+#### Part C: ChokePoint open-set track identity, final against Phase 8 configuration
+
+| cond | accuracy_final | accuracy_phase8 | scored_tracks_final | scored_tracks_phase8 | tracks_below_bar_final | tracks_below_bar_phase8 |
+|---|---|---|---|---|---|---|
+| S0 | 0.8637 | 0.8637 | 403 | 403 | 0 | 0 |
+| S1 | 0.8981 | 0.8981 | 432 | 432 | 0 | 0 |
+| S2 | 0.8981 | 0.8981 | 432 | 432 | 0 | 0 |
+| S3 | 0.8981 | 0.8981 | 432 | 433 | 0 | 0 |
+| S4 | 0.8635 | 0.8636 | 405 | 406 | 0 | 0 |
+| S5 | 0.8843 | 0.8625 | 404 | 397 | 0 | 0 |
+
+#### Part C: paired per-clip difference
+
+```
+{
+ "ci95": [
+  4.5928865373307604e-05,
+  0.0106027303457859
+ ],
+ "mean_diff_final_minus_phase8": 0.003608747862220083,
+ "n_clips": 24,
+ "rule_final": "R2"
+}
+```
+
+#### Part D: frame rate at 720p, lab PC (end to end)
+
+| device | mode | backbones | median_ms_per_frame | fps |
+|---|---|---|---|---|
+| NVIDIA RTX 4000 Ada Generation | full640 | WebFace4M | 20.27 | 49.33 |
+| NVIDIA RTX 4000 Ada Generation | full640 | WebFace4M + MS1MV2 (F4) | 20.74 | 48.21 |
+| NVIDIA RTX 4000 Ada Generation | full1280 | WebFace4M | 70.09 | 14.27 |
+| NVIDIA RTX 4000 Ada Generation | full1280 | WebFace4M + MS1MV2 (F4) | 70.41 | 14.2 |
+| NVIDIA RTX 4000 Ada Generation | tiled | WebFace4M | 106.73 | 9.37 |
+| NVIDIA RTX 4000 Ada Generation | tiled | WebFace4M + MS1MV2 (F4) | 106.73 | 9.37 |
+
+#### Part D: per-stage medians, lab PC
+
+| clip | frames | faces_per_frame | tracks | ms_decode_resize | ms_detect_full640 | ms_detect_full1280 | ms_detect_tiled | ms_embed_wf4m_face | ms_embed_ms1_face | ms_magface_face | ms_track | ms_aggregate_track | ms_search_track | device |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 2018-05-14.17-05-00.17-10-00.admin.G329.r13.avi | 300 | 0.0 | 0 | 5.82 | 14.36 | 64.83 | 100.61 |  |  |  | 0.1 |  |  | NVIDIA RTX 4000 Ada Generation |
+| 2018-05-18.12-15-00.12-20-00.school.G330.r13.avi | 300 | 2.29 | 13 | 6.24 | 22.52 | 70.7 | 120.38 | 9.51 | 18.64 | 9.02 | 0.79 | 0.05 | 0.02 | NVIDIA RTX 4000 Ada Generation |
+| 2018-05-18.15-05-07.15-10-07.bus.G340.r13.avi | 300 | 0.0 | 0 | 3.83 | 14.0 | 65.49 | 102.44 |  |  |  | 0.11 |  |  | NVIDIA RTX 4000 Ada Generation |
+| 2018-05-18.10-40-01.10-45-01.bus.G505.r13.avi | 300 | 0.14 | 1 | 4.06 | 14.34 | 64.61 | 103.1 | 15.53 | 32.3 | 16.05 | 0.11 | 0.09 | 0.05 | NVIDIA RTX 4000 Ada Generation |
+| 2018-05-18.12-45-00.12-50-00.bus.G507.r13.avi | 300 | 5.39 | 10 | 4.09 | 17.17 | 64.18 | 102.3 | 4.93 | 10.07 | 4.7 | 0.77 | 0.06 | 0.02 | NVIDIA RTX 4000 Ada Generation |
+| 2018-05-18.11-55-01.12-00-00.school.G508.r13.avi | 300 | 0.0 | 0 | 5.32 | 14.83 | 63.95 | 101.5 |  |  |  | 0.11 |  |  | NVIDIA RTX 4000 Ada Generation |
+| 2018-05-18.14-10-00.14-15-00.school.G509.r13.avi | 300 | 0.05 | 0 | 4.04 | 14.32 | 63.19 | 99.53 | 12.96 | 28.07 | 13.56 | 0.12 |  |  | NVIDIA RTX 4000 Ada Generation |
+| 2018-05-16.18-00-01.18-05-01.school.G639.r13.avi | 300 | 0.0 | 0 | 3.72 | 15.9 | 62.14 | 97.4 |  |  |  | 0.06 |  |  | NVIDIA RTX 4000 Ada Generation |
+
+#### Part D: sensitivity, lab PC at the demo's face density (not pre-registered)
+
+| mode | backbones | faces_per_frame_demo | median_ms_per_frame | fps |
+|---|---|---|---|---|
+| full640 | WebFace4M | 0.361 | 26.915 | 37.154 |
+| full640 | WebFace4M + MS1MV2 (F4) | 0.361 | 35.347 | 28.291 |
+| full1280 | WebFace4M | 0.361 | 76.717 | 13.035 |
+| full1280 | WebFace4M + MS1MV2 (F4) | 0.361 | 85.148 | 11.744 |
+| tiled | WebFace4M | 0.361 | 114.216 | 8.755 |
+| tiled | WebFace4M + MS1MV2 (F4) | 0.361 | 122.648 | 8.153 |
+
+#### Part D: frame rate at 720p, T4 (end to end)
+
+_not available yet_
+
+#### Part D: per-stage medians, T4
+
+_not available yet_
+
+#### Part D: the F4 speed condition
+
+```
+{
+ "at_least_10_fps_with_both_backbones": false,
+ "calibration_modes": {
+  "G329": "tiled",
+  "G330": "tiled",
+  "G340": "tiled",
+  "G505": "tiled",
+  "G507": "tiled",
+  "G508": "tiled",
+  "G509": "tiled",
+  "G639": "tiled"
+ },
+ "fps_both_backbones_by_mode": {
+  "full1280": 14.202201285957862,
+  "full640": 48.212648641606314,
+  "tiled": 9.369601501709644
+ },
+ "modes_used": [
+  "tiled"
+ ],
+ "rule": "F4 adopted only if the lab-PC end-to-end rate at 720p with both backbones is >= 10 fps in the slowest detector mode the calibration assigns to the demo cameras (section 0.4)"
+}
+```
+
+#### Part E: retrieval, FAISS Flat against HNSW
+
+| gallery_size | index | n_probes | rank1 | build_s | median_query_ms | p95_query_ms | hnsw_top1_agrees_with_flat |
+|---|---|---|---|---|---|---|---|
+| 100 | flat | 3188 | 0.43476 | 0.00011 | 0.0049 | 0.0051 |  |
+| 100 | hnsw | 3188 | 0.43476 | 0.02312 | 0.016 | 0.0168 | 1.0 |
+| 1000 | flat | 3188 | 0.42942 | 0.00137 | 0.0338 | 0.0391 |  |
+| 1000 | hnsw | 3188 | 0.42158 | 0.06012 | 0.0404 | 0.04707 | 0.9909 |
+| 10000 | flat | 3188 | 0.36136 | 0.01533 | 0.5148 | 0.89261 |  |
+| 10000 | hnsw | 3188 | 0.29737 | 1.81897 | 0.1088 | 0.16542 | 0.91593 |
+
+#### Part F: detector mode per MEVA camera (calibration)
+
+```
+{
+ "G329": "tiled",
+ "G330": "tiled",
+ "G340": "tiled",
+ "G505": "tiled",
+ "G507": "tiled",
+ "G508": "tiled",
+ "G509": "tiled",
+ "G639": "tiled"
+}
+```
+
+#### Part F: MEVA demo per clip
+
+| clip | camera | mode | frames | face_tracks | tracks_5_usable | coverage_primary | coverage_broad | below_60pct_floor | identified | unknown | low_quality | fps_offline |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 2018-05-14.17-05-00.17-10-00.admin.G329.r13 | G329 | tiled | 9000 | 1 | 0 |  | 1.0 | False | 0 | 1 | 0 | 18.832 |
+| 2018-05-16.18-00-01.18-05-01.school.G639.r13 | G639 | tiled | 9000 | 9 | 7 | 0.714 | 0.7777777777777778 | False | 3 | 4 | 2 | 8.761 |
+| 2018-05-18.10-40-01.10-45-01.bus.G505.r13 | G505 | tiled | 9001 | 5 | 3 | 0.667 | 0.8 | False | 2 | 2 | 1 | 12.354 |
+| 2018-05-18.11-55-01.12-00-00.school.G508.r13 | G508 | tiled | 8954 | 12 | 11 | 1.0 | 1.0 | False | 2 | 10 | 0 | 10.974 |
+| 2018-05-18.12-15-00.12-20-00.school.G330.r13 | G330 | tiled | 9009 | 58 | 39 | 0.615 | 0.43103448275862066 | False | 2 | 23 | 33 | 11.48 |
+| 2018-05-18.12-45-00.12-50-00.bus.G507.r13 | G507 | tiled | 9001 | 51 | 47 | 0.851 | 0.8431372549019608 | False | 32 | 11 | 8 | 7.008 |
+| 2018-05-18.14-10-00.14-15-00.school.G509.r13 | G509 | tiled | 9000 | 28 | 26 | 1.0 | 1.0 | False | 19 | 9 | 0 | 7.452 |
+| 2018-05-18.15-05-07.15-10-07.bus.G340.r13 | G340 | tiled | 9006 | 7 | 3 | 1.0 | 0.5714285714285714 | False | 2 | 2 | 3 | 14.966 |
+| all 8 clips (pooled) |  |  | 71971 | 171 | 136 | 0.816 |  | False | 62 | 62 | 47 | 10.388 |
+
+#### Part F: qualitative check of 30 identified demo tracks (one labeler)
+
+_not available yet_
+
+#### Acceptance checks
+
+- `check1_webface4m_recognizer_vs_phase8_features`: {"crop_pixel_diff_max": 5, "crop_pixel_diff_mean": 0.13432158801020408, "envs_video_crops_cosine_median": 0.9996527433395386, "envs_video_crops_cosine_min": 0.9482802748680115, "n_faces": 100, "note": "network check on identical crops (section 0.7, amended before the section 0 commit); the OpenCV difference is why Phase 9 re-embeds WebFace4M in envs/video", "opencv_envs_caface": "5.1.0", "opencv_envs_video": "4.13.0"
+- `check2_phase6_7_switches_reproduce`: {"default_embedder_identical_faces": 100, "lambda0_byte_identical": true, "lambda0_per_clip_sha256": "5097c822846692c8476c9dca7551d0e1428c4585fe900725178dc5ca48f2ad3a", "n_faces": 100, "passed": true, "phase7_per_clip_sha256": "5097c822846692c8476c9dca7551d0e1428c4585fe900725178dc5ca48f2ad3a"}
+- `check3_pipeline_templates_equal_aggregate`: {"identical": 50, "n_tracklets": 50, "passed": true, "rule": "R2"}
+- `check4_quality_bar_unit_test`: {"cases_passed": true, "n_random": 10000, "passed": true, "random_heights_withheld_iff_below_23px": true}
+- `check5_faiss_flat_equals_exact_search`: {"note": "the Part E probes are checked again in scripts/phase9_retrieval.py", "passed": true, "synthetic_100": true, "synthetic_1000": true, "synthetic_10000": true}
+- `check5_faiss_flat_equals_exact_search_real_probes`: {"passed": true, "per_gallery_size": {"100": true, "1000": true, "10000": true}}
+- `check7_reruns_identical`: {"confirmation_identical": true, "demo_labels_identical": true, "demo_tracks_identical": true, "dev_stage_identical": true, "passed": true, "retrieval_identical_except_timings": true}
+
+<!-- TABLES:END -->
+
+**STOP: Phase 9 ends here for the supervisor review.**

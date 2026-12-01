@@ -135,6 +135,7 @@ def run(video, mode, limit=None, role_cam=None):
     cfg["pipeline"]["detector_mode"] = mode
     cfg["recognizer_flip"] = {**cfg.get("recognizer_flip", {}), "adaface_wf4m": bool(fz["config"]["flip"])}
     clip = Path(video).stem
+    role_cam = role_cam or clip.split(".")[-2]  # MEVA names end in .<camera>.r13
     out = DEMO / (clip + ("_smoke" if limit else ""))
     out.mkdir(parents=True, exist_ok=True)
     from src.video.embed import FaceEmbedder

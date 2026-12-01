@@ -15,6 +15,14 @@ import cv2
 import numpy as np
 import torch  # noqa: F401  must load before onnxruntime creates a CUDA session: a CUDA 13 cuDNN loaded first breaks torch's CUDA 12 cuDNN
 
+if sys.platform == "win32":
+    # Phase 9: with torch's cuDNN loaded first, onnxruntime's cuDNN 9.27 can try to load cudnn_engines_tensor_ir64_9.dll lazily (seen on new input
+    # shapes, e.g. 1080p MEVA frames) and Windows shows a modal "Entry Point Not Found" box that blocks an unattended job until OK is clicked.
+    # SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX | SEM_NOOPENFILEERRORBOX makes that load fail silently; cuDNN then uses its other engines,
+    # which is what happens after clicking OK.
+    import ctypes
+    ctypes.windll.kernel32.SetErrorMode(0x0001 | 0x0002 | 0x8000)
+
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 from src.align import SCRFD, _nms  # noqa: E402

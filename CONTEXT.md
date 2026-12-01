@@ -34,12 +34,25 @@ Last hand edit: 2026-11-19.
 | Extra: why the SR penalty differs between SurvFace and TinyFace | done; merged into `phase_5` and then `main` (reported by Abser, about 2026-11-10) | `REPORT_extra_sr_asymmetry.md` |
 | 6 Core video pipeline and tracker validation | done; approved and merged into `main` (`3d5d6f6`) | `REPORT_phase6.md` |
 | 7 Per-track aggregation (ChokePoint + YouTube Faces + CAFace arm) | done; finalized on `main` (`f58cbec`); headline: aggregation helps where single frames fail | `REPORT_phase7.md` |
-| 8 Held-out open set (MEVID), frame-quality reject test, tracker choice, restoration gate | results complete on branch `phase_8` (protocol committed 55c8741 before any embedding; results **not yet committed**), awaiting review; H1 and H2 supported | `REPORT_phase8.md` |
-| 9-10 Demo, consolidation | planned | `research/Sprint_Notes/Sprint_2_implementation_plan.md` |
+| 8 Held-out open set (MEVID), frame-quality reject test, tracker choice, restoration gate | done; pushed on branch `phase_8` (60e5db9; protocol 55c8741); H1 and H2 supported | `REPORT_phase8.md` |
+| 9 Final pipeline, error investigation, quality bar, FPS, retrieval, MEVA demo | results complete on branch `phase_9` (§0 afffa7c and §0b ee9534f committed before the results; results commit pending); H1 and H2 supported on the confirmation split; pending: audit labels, T4 frame rate, 30-track demo check | `REPORT_phase9.md` |
+| 10 Consolidation | planned | `research/Sprint_Notes/Sprint_2_implementation_plan.md` |
 
 Key Phase 1/2 facts you may need: alignment lifts TinyFace Rank-1 from about 25% to about 67-70% (diagnostic only; resize-only stays the official baseline). On SurvFace the plain Laplacian low-sharpness bin is size-confounded; use the size-controlled bin `sharp_bin_sz` and the strict dark bin `lum_bin10` (details in `REPORT_phase2.md`).
 
 ## 4. Design of the recent phases
+### Phase 9 (final pipeline; plan `research/Sprint_Notes/Phase9_plan.md`, protocol `REPORT_phase9.md` §0 and §0b, config `configs/video.yaml` block `final`)
+- **Final configuration** (`outputs/video/mevid/phase9/frozen_config.json`): AdaFace IR-101 WebFace4M (alias `adaface_wf4m`, flip off), rule R2 (MagFace-norm weighted; R4* lost to R2 on WebFace4M by the pre-registered fallback), quality bar 23 px (mean usable-face height; below it the identity is withheld), ByteTrack with the face term (λ 0.5), FPIR 0.1, exact FAISS search.
+- **Scripts** (`envs\video\Scripts\python.exe`): `phase9_embed.py` (WebFace4M re-embedding in `envs/video`), `mevid_errors.py` (Part B; `--stage dev|combine|confirm --confirm`), `mevid_audit.py`, `phase9_chokepoint.py`, `phase9_fps.py` (`--sensitivity`), `phase9_retrieval.py`, `video_demo.py` (`--calibrate`, `--all`), `video_demo_check.py`, `phase9_checks.py`, `phase9_report_tables.py`. T4 run: `research/Sprint_Notes/Phase9_T4_fps_runbook.md`, Drive `FYP_SR_SHARED/phase9_fps/`.
+- **Confirmation results** (52 test-split persons, read once):
+  - closed-set Rank-1: 0.621 → 0.734 (+0.113);
+  - TPIR1 at FPIR 0.1: 0.542 → 0.633 (+0.090);
+  - at 23 px: 84.2% of tracklets kept, 18.0% of them wrong.
+- **Other results:**
+  - None of the 5 fixes helped.
+  - Above the bar, the MagFace norm still predicts errors and face height does not, so a second gate is proposed.
+  - Lab PC at 720p: 9.4 fps in `tiled` (all MEVA cameras), under the 10 fps floor.
+  - MEVA demo: 81.6% coverage, 10.4 fps offline.
 ### Phase 8 (held-out open set; plan `research/Sprint_Notes/Phase8_plan.md`, protocol `REPORT_phase8.md` section 0)
 - Data: MEVID (Davila et al., WACV 2023, CC BY 4.0) held under `Dataset/MEVID` (4 archives, SHA-256 in `DATASETS.md`); no image or embedding is committed. 8,093 annotation rows, one empty (tr01889), so 8,092 tracklets with chips (matches the README). 3,190 of 8,092 tracklets eligible (>= 5 usable faces of up to 50 chips); gallery from front check-in photos (>= 48 px: 170 persons enrolled; 64 px sensitivity).
 - Scripts (`envs\video\Scripts\python.exe`): `mevid_download.py`, `mevid_extract.py`, `mevid_embed.py` (stages index, detect, eligibility, gallery, embed; embed refuses to run without `--i-confirm-section0-is-committed`), `mevid_openset.py` (Part B), `mevid_quality.py` (Part C), `video_tracker_stress.py --lam`, `mevid_tracker_identity.py` (Part D), `mevid_backbone_pair.py` (exploratory), `phase8_report_tables.py`. CAFace/WebFace4M rows: `video_caface.py --part mevid`.
@@ -216,6 +229,13 @@ Budget about 2.7 GB (4.6 GB if the OSDFace weights fallback zip is needed). Each
 
 - (2026-11-23) MEVID feasibility probe (plan `research/Sprint_Notes/MEVID_feasibility_probe.md`, branch `mevid_probe`, outputs `outputs/video/mevid_probe/`): verdict **GO (high-resolution gallery route)**, by the rule fixed in the plan. Data availability only: no embedding, recognition or identity score was computed. Counts match the README (54 identities, 113 outfits, 1,754 test tracklets; 316 query, 1,438 gallery; 1,186,251 chips, all present). Sample: 200 tracklets (all 54 persons), 3,949 chips, SCRFD `full640`. G1: 41.0% of tracklets have at least 5 usable faces of 20 (95% CI 33.9 to 48.8; threshold 30%); G2: 44 of 54 persons have a usable tracklet (threshold 20); G3: 29 of 54 test persons have a usable check-in photo (threshold 27, a narrow pass). Faces: 37.7% of chips have a face and 33.3% a usable one (height at least 16 px); face height median 32.5 px (5th to 95th percentile 9.9 to 65.0). Large camera differences: C507 and C509 give 76% and 92% usable tracklets, C336 0% (47 tracklets sampled) and C436 4%. Check-in photos are full-body and only moderately high resolution: 316 photos of test persons, face height median 55 px (front photos 56 px), only 39 of 158 front photos reach 64 px, 25 test persons have no photo that reaches it; so the 'high-resolution gallery' is at most about 60 px per face. Overlays checked by Umar on 2026-11-23: boxes sit on faces. Summary rerun byte-identical. No STOP; two deviations: the S3 host gave about 0.2 MB/s per connection so the archives were fetched with 32 parallel range requests (`scripts/mevid_download.py`), and 23 check-in file names did not fit the first name pattern (`xxx` field, one stray space) and the pattern was widened before the final inventory. Next: a pre-registered MEVID open-set and aggregation protocol (Abser decides); the plan allows the train package. The plan's Drive mirror of this file is not done yet.
 - (2026-11-25) Phase 8 results on branch `phase_8` (run by Claude Code on the lab PC for Umar; Umar commits and pushes himself): see `REPORT_phase8.md`. Protocol section 0 committed (55c8741) before any embedding. MEVID 8,093 annotation rows vs README 8,092: tracklet tr01889 has an empty annotation row (no chips). H1 supported (+0.1473, CI +0.1326 to +0.1640), H2 supported (+0.0454, CI +0.0018 to +0.0915). Part C, Part D and the exploratory backbone pairing are in the report; all CPU parts rerun byte-identical (check 6). Decisions for Phase 9 are in section 14 of the report. Abser relayed 2026-11-25: use the settings recommended in the plan. Note: the section 0 commit carries the global author (Abser-Mansoor). Open: PaSC licence, YouTube Faces usage terms, appendix T2. The Drive mirror of this file must be a new dated copy, never an overwrite.
+- (2026-12-01) Phase 9 results on branch `phase_9` (run by Claude Code on the lab PC for Umar, who commits and pushes): see `REPORT_phase9.md`. §0 (afffa7c) and §0b (ee9534f) were committed before the confirmation split was read. Findings and fixes:
+  - Check 1 was amended before §0. OpenCV 5.1 (`envs/caface`) and 4.13 (`envs/video`) warp tiny faces differently, so Phase 9 re-embeds WebFace4M in `envs/video`.
+  - The Phase 8 H2 bootstrap was unpaired (conservative); Phase 9 pairs it.
+  - A cuDNN popup (two cuDNN versions in `envs/video`) blocked unattended jobs. It is suppressed in `src/video/detect.py`, and detections are unchanged.
+  - Check 2's first run used the wrong batch size; the check was corrected, not the code.
+  - Lab-PC timings were taken while BitTorrent loaded disk D:.
+  - Pending: audit labels (2 labelers), T4 frame rate (Umar, Colab), 30-track demo check. Decisions for Phase 10 are in §11 of the report.
 
 <!-- STATUS:BEGIN -->
 Generated 2026-10-15 14:29 by `scripts/update_context.py` (read-only scan of the files below).

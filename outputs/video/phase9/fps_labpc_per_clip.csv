@@ -1,0 +1,9 @@
+clip,frames,faces_per_frame,tracks,ms_decode_resize,ms_detect_full640,ms_detect_full1280,ms_detect_tiled,ms_embed_wf4m_face,ms_embed_ms1_face,ms_magface_face,ms_track,ms_aggregate_track,ms_search_track,device
+2018-05-14.17-05-00.17-10-00.admin.G329.r13.avi,300,0.000,0,5.816,14.362,64.831,100.614,,,,0.097,,,NVIDIA RTX 4000 Ada Generation
+2018-05-18.12-15-00.12-20-00.school.G330.r13.avi,300,2.290,13,6.237,22.515,70.704,120.383,9.511,18.644,9.022,0.793,0.054,0.019,NVIDIA RTX 4000 Ada Generation
+2018-05-18.15-05-07.15-10-07.bus.G340.r13.avi,300,0.000,0,3.833,14.003,65.490,102.439,,,,0.111,,,NVIDIA RTX 4000 Ada Generation
+2018-05-18.10-40-01.10-45-01.bus.G505.r13.avi,300,0.140,1,4.062,14.341,64.615,103.101,15.532,32.304,16.050,0.110,0.086,0.054,NVIDIA RTX 4000 Ada Generation
+2018-05-18.12-45-00.12-50-00.bus.G507.r13.avi,300,5.387,10,4.087,17.173,64.184,102.300,4.927,10.068,4.701,0.771,0.064,0.020,NVIDIA RTX 4000 Ada Generation
+2018-05-18.11-55-01.12-00-00.school.G508.r13.avi,300,0.000,0,5.324,14.834,63.947,101.498,,,,0.107,,,NVIDIA RTX 4000 Ada Generation
+2018-05-18.14-10-00.14-15-00.school.G509.r13.avi,300,0.050,0,4.044,14.320,63.191,99.526,12.961,28.073,13.564,0.115,,,NVIDIA RTX 4000 Ada Generation
+2018-05-16.18-00-01.18-05-01.school.G639.r13.avi,300,0.000,0,3.715,15.902,62.140,97.402,,,,0.061,,,NVIDIA RTX 4000 Ada Generation

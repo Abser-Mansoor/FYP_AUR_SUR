@@ -108,13 +108,17 @@ def check2():
     same = []
     for c in rng.choice(clips, 20, replace=False):
         z, dz = np.load(pipe / c / "embed.npz"), np.load(pipe / c / "detections.npz")
+        row = {int(d): i for i, d in enumerate(z["det_id"])}
         for j in rng.choice(len(z["det_id"]), 5, replace=False):
             d = int(z["det_id"][j])
             fr = int(dz["frame_idx"][d])
             src = ROOT / "Dataset/ChokePoint" / c
             im = cv2.imread(str(dict(list_frames(src))[fr]))
-            r = fe.embed_crops([norm_crop(im, dz["kps"][d])])
-            same.append(bool(np.array_equal(r["emb"]["adaface"][0], z["emb_adaface"][j]) and np.array_equal(r["mag_norm"][0], z["mag_norm"][j])))
+            # the same batch as pipeline.embed_clip: every embedded face of that frame, in detection order (batch size changes the last bits on the GPU)
+            rows = [k for k in np.flatnonzero(dz["frame_idx"] == fr) if int(k) in row]
+            r = fe.embed_crops([norm_crop(im, dz["kps"][k]) for k in rows])
+            q = rows.index(d)
+            same.append(bool(np.array_equal(r["emb"]["adaface"][q], z["emb_adaface"][j]) and np.array_equal(r["mag_norm"][q], z["mag_norm"][j])))
     return save("check2_phase6_7_switches_reproduce", dict(lambda0_per_clip_sha256=hb, phase7_per_clip_sha256=ha, lambda0_byte_identical=bool(ha == hb),
                                                          default_embedder_identical_faces=int(sum(same)), n_faces=len(same), passed=bool(ha == hb and all(same))))
 
@@ -147,6 +151,57 @@ def check6():
                                                                        passed=bool(not dev & conf and t0b is not None and (tconf is None or t0b < tconf))))
 
 
+def check7():
+    """Reruns are byte-identical (CPU parts) and a demo clip gives identical tracks.
+    (a) `mevid_errors.py --stage dev` rerun: the committed development outputs and the audit sheet are unchanged (git diff).
+    (b) The confirmation computation rerun into a temporary folder (the one-look guard is bypassed only for this copy): conf_h1_h2.csv and the at-bar files identical.
+    (c) `phase9_retrieval.py` rerun: rank-1 and agreement columns identical (the latency columns are timings and differ by nature).
+    (d) The demo's tracker and identity stages rerun on clip G507 from its cached detections and embeddings: tracks.csv and track_labels.csv identical."""
+    import filecmp
+    import shutil
+    import subprocess
+    import tempfile
+    import pandas as pd
+    res = {}
+    py = sys.executable
+    subprocess.run([py, str(ROOT / "scripts/mevid_errors.py"), "--stage", "dev"], cwd=ROOT, check=True, capture_output=True)
+    dev_files = ["outputs/video/mevid/phase9/" + f for f in ("dev_b1_b4.csv", "dev_b2_decomposition.csv", "dev_b5_residual.csv", "dev_summary.json")] + ["outputs/video/mevid/audit/sheet.csv"]
+    res["dev_stage_identical"] = subprocess.run(["git", "diff", "--quiet", "HEAD", "--"] + dev_files, cwd=ROOT).returncode == 0
+    import mevid_errors as E
+    tmp = Path(tempfile.mkdtemp())
+    shutil.copy(E.P9 / "frozen_config.json", tmp / "frozen_config.json")
+    real_p9, real_committed, real_run = E.P9, E.committed, E.subprocess.run
+    E.P9, E.committed = tmp, (lambda p: True)
+    E.subprocess.run = lambda *a, **k: subprocess.CompletedProcess(a, 0)
+    try:
+        tr, frames, g = E.load()
+        E.stage_confirm(tr, frames, g)
+    finally:
+        E.P9, E.committed, E.subprocess.run = real_p9, real_committed, real_run
+    res["confirmation_identical"] = all(filecmp.cmp(tmp / f, real_p9 / f, shallow=False) for f in ("conf_h1_h2.csv", "conf_at_bar.json", "conf_b5_residual.csv", "conf_coverage_curves.csv", "dev_at_bar.json"))
+    shutil.rmtree(tmp, ignore_errors=True)
+    before = pd.read_csv(ROOT / "outputs/video/phase9/retrieval.csv")
+    subprocess.run([py, str(ROOT / "scripts/phase9_retrieval.py")], cwd=ROOT, check=True, capture_output=True)
+    after = pd.read_csv(ROOT / "outputs/video/phase9/retrieval.csv")
+    cols = ["gallery_size", "index", "n_probes", "rank1", "hnsw_top1_agrees_with_flat"]
+    res["retrieval_identical_except_timings"] = bool(before[cols].equals(after[cols]))
+    import json as _json
+    import yaml
+    import video_demo as V
+    cfg = yaml.safe_load(open(ROOT / "configs/video.yaml"))
+    fz = _json.loads(V.FROZEN.read_text())
+    out = V.DEMO / "2018-05-18.12-45-00.12-50-00.bus.G507.r13"
+    emb = dict(np.load(out / "embed.npz"))
+    fi, dets, tid, _ = V.run_tracker(cfg, out, emb, cfg["final"]["face_lambda"], cfg["final"]["face_min_h"])
+    ids, T = V.gallery(fz["config"])
+    tracks, _ = V.identify(fi, dets, tid, emb, ids, T, fz, cfg["final"])
+    t_old = pd.read_csv(out / "tracks.csv")
+    l_old = pd.read_csv(out / "track_labels.csv")
+    res["demo_tracks_identical"] = bool(np.array_equal(t_old.track.to_numpy(), tid))
+    res["demo_labels_identical"] = bool(np.array_equal(l_old.label.astype(str).to_numpy(), tracks.label.astype(str).to_numpy()) and np.array_equal(l_old.top_id.to_numpy(), tracks.top_id.to_numpy()))
+    return save("check7_reruns_identical", dict(**res, passed=bool(all(res.values()))))
+
+
 def check4():
     from src.video.identify import LOW, UNKNOWN, decide
     cases = [(22.99, 0.9, 7, 0.3, LOW), (23.0, 0.9, 7, 0.3, 7), (23.0, 0.2, 7, 0.3, UNKNOWN), (float("nan"), 0.9, 7, 0.3, LOW), (40.0, 0.3, 7, 0.3, 7), (5.0, 0.99, 7, 0.0, LOW)]
@@ -176,7 +231,7 @@ def check5():
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
-    ap.add_argument("--check", required=True, choices=["1a", "1", "2", "3", "4", "5", "6"])
+    ap.add_argument("--check", required=True, choices=["1a", "1", "2", "3", "4", "5", "6", "7"])
     a = ap.parse_args()
-    r = {"1a": check1a, "1": check1, "2": check2, "3": check3, "4": check4, "5": check5, "6": check6}[a.check]()
+    r = {"1a": check1a, "1": check1, "2": check2, "3": check3, "4": check4, "5": check5, "6": check6, "7": check7}[a.check]()
     sys.exit(0 if r.get("passed") else 1)

@@ -1,0 +1,24 @@
+{
+ "below_floor": false,
+ "camera": "G329",
+ "clip": "2018-05-14.17-05-00.17-10-00.admin.G329.r13",
+ "coverage_broad": 1.0,
+ "coverage_floor": 0.6,
+ "coverage_primary": null,
+ "fps_offline": 18.832368306284117,
+ "identified": 0,
+ "limit": null,
+ "low_quality": 0,
+ "mode": "tiled",
+ "n_face_tracks": 1,
+ "n_frames": 9000,
+ "n_tracks_5_usable": 0,
+ "seconds": {
+  "detect": 440.9838380000001,
+  "embed": 34.53853430000163,
+  "identify": 1.0585511999997834,
+  "track": 1.3196705000009388
+ },
+ "threshold": 0.268985657683095,
+ "unknown": 1
+}

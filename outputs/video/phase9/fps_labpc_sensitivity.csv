@@ -1,0 +1,7 @@
+mode,backbones,faces_per_frame_demo,median_ms_per_frame,fps
+full640,WebFace4M,0.361,26.915,37.154
+full640,WebFace4M + MS1MV2 (F4),0.361,35.347,28.291
+full1280,WebFace4M,0.361,76.717,13.035
+full1280,WebFace4M + MS1MV2 (F4),0.361,85.148,11.744
+tiled,WebFace4M,0.361,114.216,8.755
+tiled,WebFace4M + MS1MV2 (F4),0.361,122.648,8.153

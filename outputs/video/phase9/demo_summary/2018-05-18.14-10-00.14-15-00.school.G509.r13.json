@@ -1,0 +1,24 @@
+{
+ "below_floor": false,
+ "camera": "G509",
+ "clip": "2018-05-18.14-10-00.14-15-00.school.G509.r13",
+ "coverage_broad": 1.0,
+ "coverage_floor": 0.6,
+ "coverage_primary": 1.0,
+ "fps_offline": 7.451642930814853,
+ "identified": 19,
+ "limit": null,
+ "low_quality": 0,
+ "mode": "tiled",
+ "n_face_tracks": 28,
+ "n_frames": 9000,
+ "n_tracks_5_usable": 26,
+ "seconds": {
+  "detect": 934.6256728000008,
+  "embed": 270.0425548000021,
+  "identify": 0.03723170000012033,
+  "track": 3.081881499998417
+ },
+ "threshold": 0.268985657683095,
+ "unknown": 9
+}

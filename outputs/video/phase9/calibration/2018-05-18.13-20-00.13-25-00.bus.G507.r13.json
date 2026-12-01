@@ -1,0 +1,10 @@
+{
+ "source": "D:\\FYP_AUR_SUR\\Dataset\\MEVA\\2018-05-18.13-20-00.13-25-00.bus.G507.r13.avi",
+ "frames_sampled": 101,
+ "faces": 84,
+ "face_height_px_p5": 23.555522918701172,
+ "face_height_px_p50": 40.08447265625,
+ "face_height_px_p95": 74.56460876464844,
+ "rule": "p5 >= 32 px -> full640, else tiled",
+ "recommended_mode": "tiled"
+}

@@ -1,0 +1,7 @@
+cond,accuracy_final,accuracy_phase8,scored_tracks_final,scored_tracks_phase8,tracks_below_bar_final,tracks_below_bar_phase8
+S0,0.86371,0.86371,403,403,0,0
+S1,0.89806,0.89806,432,432,0,0
+S2,0.89806,0.89806,432,432,0,0
+S3,0.89806,0.89812,432,433,0,0
+S4,0.86352,0.86357,405,406,0,0
+S5,0.88432,0.86254,404,397,0,0

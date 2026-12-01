@@ -12,6 +12,14 @@
   "same_crops_cosine_median": 0.9999998807907104,
   "same_crops_cosine_min": 0.9999995231628418
  },
+ "check2_phase6_7_switches_reproduce": {
+  "default_embedder_identical_faces": 100,
+  "lambda0_byte_identical": true,
+  "lambda0_per_clip_sha256": "5097c822846692c8476c9dca7551d0e1428c4585fe900725178dc5ca48f2ad3a",
+  "n_faces": 100,
+  "passed": true,
+  "phase7_per_clip_sha256": "5097c822846692c8476c9dca7551d0e1428c4585fe900725178dc5ca48f2ad3a"
+ },
  "check3_pipeline_templates_equal_aggregate": {
   "identical": 50,
   "n_tracklets": 50,
@@ -30,5 +38,21 @@
   "synthetic_100": true,
   "synthetic_1000": true,
   "synthetic_10000": true
+ },
+ "check5_faiss_flat_equals_exact_search_real_probes": {
+  "passed": true,
+  "per_gallery_size": {
+   "100": true,
+   "1000": true,
+   "10000": true
+  }
+ },
+ "check7_reruns_identical": {
+  "confirmation_identical": true,
+  "demo_labels_identical": true,
+  "demo_tracks_identical": true,
+  "dev_stage_identical": true,
+  "passed": true,
+  "retrieval_identical_except_timings": true
  }
 }

@@ -1,0 +1,22 @@
+{
+ "at_least_10_fps_with_both_backbones": false,
+ "calibration_modes": {
+  "G329": "tiled",
+  "G330": "tiled",
+  "G340": "tiled",
+  "G505": "tiled",
+  "G507": "tiled",
+  "G508": "tiled",
+  "G509": "tiled",
+  "G639": "tiled"
+ },
+ "fps_both_backbones_by_mode": {
+  "full1280": 14.202201285957862,
+  "full640": 48.212648641606314,
+  "tiled": 9.369601501709644
+ },
+ "modes_used": [
+  "tiled"
+ ],
+ "rule": "F4 adopted only if the lab-PC end-to-end rate at 720p with both backbones is >= 10 fps in the slowest detector mode the calibration assigns to the demo cameras (section 0.4)"
+}
