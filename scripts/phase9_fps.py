@@ -168,6 +168,14 @@ def sensitivity(tag="labpc"):
         for both in (False, True):
             ms = float(d.ms_decode_resize.median() + d[f"ms_detect_{m}"].median() + fpf * (per["embed_wf4m_face"] + per["magface_face"] + (per["embed_ms1_face"] if both else 0)) + d.ms_track.median())
             rows.append(dict(mode=m, backbones="WebFace4M + MS1MV2 (F4)" if both else "WebFace4M", faces_per_frame_demo=fpf, median_ms_per_frame=ms, fps=1000 / ms))
+    diag = out / "fps_diag_pipeline.json"  # scripts/phase9_fps_diag.py: one detector mode per run, as the pipeline uses one mode per camera
+    if tag == "labpc" and diag.exists():
+        det = json.loads(diag.read_text())["results"]
+        for m in MODES:
+            for f, label in ((0.0, "first 300 frames"), (fpf, "demo face density")):
+                f_ = d.faces_per_frame.median() if f == 0.0 else f
+                ms = float(d.ms_decode_resize.median() + det[m]["ms_total"] + f_ * (per["embed_wf4m_face"] + per["magface_face"]) + d.ms_track.median())
+                rows.append(dict(mode=m, backbones=f"WebFace4M, one mode per stream (diagnostic), {label}", faces_per_frame_demo=f_, median_ms_per_frame=ms, fps=1000 / ms))
     pd.DataFrame(rows).to_csv(out / f"fps_{tag}_sensitivity.csv", index=False, float_format="%.3f")
     print(pd.DataFrame(rows).round(3).to_string(index=False))
 

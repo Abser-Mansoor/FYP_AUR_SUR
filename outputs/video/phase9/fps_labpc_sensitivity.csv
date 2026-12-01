@@ -5,3 +5,9 @@ full1280,WebFace4M,0.361,76.717,13.035
 full1280,WebFace4M + MS1MV2 (F4),0.361,85.148,11.744
 tiled,WebFace4M,0.361,114.216,8.755
 tiled,WebFace4M + MS1MV2 (F4),0.361,122.648,8.153
+full640,"WebFace4M, one mode per stream (diagnostic), first 300 frames",0.025,19.712,50.730
+full640,"WebFace4M, one mode per stream (diagnostic), demo face density",0.361,27.281,36.656
+full1280,"WebFace4M, one mode per stream (diagnostic), first 300 frames",0.025,50.002,19.999
+full1280,"WebFace4M, one mode per stream (diagnostic), demo face density",0.361,57.571,17.370
+tiled,"WebFace4M, one mode per stream (diagnostic), first 300 frames",0.025,63.148,15.836
+tiled,"WebFace4M, one mode per stream (diagnostic), demo face density",0.361,70.717,14.141

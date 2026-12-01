@@ -1,0 +1,58 @@
+{
+ "setup": "pipeline",
+ "algo": "heuristic",
+ "onnxruntime": "1.30.0",
+ "torch": "2.14.0+cu126",
+ "providers": [
+  "CUDAExecutionProvider",
+  "CPUExecutionProvider"
+ ],
+ "gpu_before": "210 MHz, 810 MHz, 20.87 W, 9 %, P5, 46",
+ "gpu_after": "1275 MHz, 5001 MHz, 37.11 W, 2 %, P3, 49",
+ "cpu_percent_during": 3.2,
+ "loaded_cuda_dlls": [
+  "cublas64_12.dll",
+  "cublas64_13.dll",
+  "cublasLt64_12.dll",
+  "cublasLt64_13.dll",
+  "cudart64_12.dll",
+  "cudart64_13.dll",
+  "cudnn64_9.dll",
+  "cudnn_adv64_9.dll",
+  "cudnn_cnn64_9.dll",
+  "cudnn_engines_precompiled64_9.dll",
+  "cudnn_engines_runtime_compiled64_9.dll",
+  "cudnn_graph64_9.dll",
+  "cudnn_heuristic64_9.dll",
+  "cudnn_ops64_9.dll",
+  "nvcudart_hybrid64.dll"
+ ],
+ "cudnn_dirs": [
+  "C:\\Users\\23K-0012\\AppData\\Roaming\\Python\\Python313\\site-packages\\torch\\lib",
+  "D:\\FYP_AUR_SUR\\envs\\video\\Lib\\site-packages\\nvidia\\cudnn\\bin"
+ ],
+ "results": {
+  "full640": {
+   "frames": 600,
+   "ms_total": 14.020150003489107,
+   "ms_sess_run": 6.837099994299933,
+   "ms_cpu_rest": 8.179050026228651,
+   "fps_detect_only": 71.32591304309413
+  },
+  "full1280": {
+   "frames": 600,
+   "ms_total": 67.20854999730363,
+   "ms_sess_run": 45.24099998525344,
+   "ms_cpu_rest": 21.97540001361631,
+   "fps_detect_only": 14.879059286952618
+  },
+  "tiled": {
+   "frames": 600,
+   "ms_total": 94.46155000478029,
+   "ms_sess_run": 64.04155000927858,
+   "ms_cpu_rest": 34.93675001664087,
+   "fps_detect_only": 10.586317924588304
+  }
+ },
+ "note": "not pre-registered; diagnostic for REPORT_phase9.md section 7"
+}

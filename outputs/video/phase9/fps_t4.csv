@@ -1,0 +1,7 @@
+device,mode,backbones,median_ms_per_frame,fps
+Tesla T4,full640,WebFace4M,39.612,25.245
+Tesla T4,full640,WebFace4M + MS1MV2 (F4),41.481,24.107
+Tesla T4,full1280,WebFace4M,80.527,12.418
+Tesla T4,full1280,WebFace4M + MS1MV2 (F4),82.750,12.085
+Tesla T4,tiled,WebFace4M,96.492,10.364
+Tesla T4,tiled,WebFace4M + MS1MV2 (F4),98.890,10.112

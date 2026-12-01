@@ -194,7 +194,11 @@ Computed on the development split only (2,297 tracklets of 99 train-split person
   - The error-vs-coverage curve is not monotone. Error is lowest at 28–32 px (about 14.6%) and rises again for the largest faces, so the operating point is a policy choice.
 - **Abser's concern is confirmed.** Within the tracklets the bar keeps, face height no longer predicts errors on the confirmation split. The MagFace norm does on both splits (confirmation: −0.0378, Bonferroni CI −0.0591 to −0.0191), and yaw and blur do too. A second gate on the MagFace norm is proposed for after Phase 9 (§0.5); it is not adopted here.
 - **ChokePoint end-to-end (not held out):** the face term on WebFace4M behaves like the MS1MV2 one. ByteTrack IDF1 under S1–S3 is 0.754 / 0.780 / 0.801, against 0.733 / 0.558 / 0.242 without the face term, so no decision is needed. Open-set track identity matches the Phase 8 configuration (+0.0036, CI +0.00005 to +0.0106); both are at ceiling because ChokePoint faces are large, and none falls under the 23 px bar.
-- **Frame rate (lab PC, 720p, batch 1):** 49 fps in `full640`, 14 fps in `full1280` and **9.4 fps in `tiled`**, the mode calibration gives all 8 MEVA cameras. The pipeline is just under the 10 fps demo floor; detection takes about 100 of the 107 ms per frame. At the demo clips' face density the rate is 8.8 fps (sensitivity row). These rates were measured while another program (BitTorrent) loaded the disk. T4 row: pending (Colab run by Umar).
+- **Frame rate (lab PC, 720p, batch 1):**
+  - **Pre-registered measurement:** 49 fps in `full640`, 14 fps in `full1280` and 9.4 fps in `tiled` (the mode calibration gives all 8 MEVA cameras). On that number the pipeline is just under the 10 fps demo floor. A Colab T4 gave 25.2 / 12.4 / 10.4 fps.
+  - **The pre-registered numbers understate the lab PC.** The script runs the three detector modes in turn on every frame. On the lab PC's onnxruntime, every change of input shape costs extra GPU time: the network call takes 46 instead of 18 ms in `full1280`, and 70 instead of 22 ms in `tiled`.
+  - **One mode per stream, as the pipeline runs:** detection takes 15 / 45 / 58 ms per frame, and end to end at the demo's face density the rate is **37 / 17 / 14 fps**. That is above the floor (diagnostic, §7).
+  - **Ruled out:** contention, and the two-cuDNN setup.
 - **Retrieval:** at 10⁴ entries, HNSW returns the same top-1 as exact search for 91.6% of probes and queries in 0.21 ms instead of 0.54 ms (batch 1, one thread). At 10² and 10³ it is exact or nearly so (100% and 99.1%). Low-resolution TinyFace padding lowers Rank-1 as the gallery grows, as stated in §0.8.
 - **MEVA demo (8 cameras, 72,000 frames):** 171 face tracks; 62 identified, 62 unknown, 47 low quality. Primary coverage is 81.6% pooled, and no clip is below the 60% floor. The offline rate is 10.4 fps pooled. Identity on MEVA is qualitative: no labels exist. The 30-track check is pending.
 
@@ -297,8 +301,35 @@ Check 2's first formal run failed (75 of 100 faces identical). The check embedde
 - **End to end** (pre-registered, from the medians): 49.3 fps (`full640`), 14.3 fps (`full1280`), 9.4 fps (`tiled`). Adding MS1MV2 (F4) changes almost nothing here, because 5 of the 8 clips have almost no faces in their first 300 frames.
 - **Sensitivity row (not pre-registered):** at the demo's face density (0.36 faces per frame), 37.2 / 13.0 / 8.8 fps with WebFace4M, and 28.3 / 11.7 / 8.2 fps with both backbones.
 - **F4 speed condition:** not met (9.4 fps in `tiled`, under 10). F4 was already rejected on accuracy.
-- **Caveat:** the lab-PC timings were taken while BitTorrent loaded disk D: (not stopped: it is not the team's to stop). Decode and detect may be slightly slower than on an idle machine.
-- **T4:** pending. Umar runs the Colab notebook (`research/Sprint_Notes/Phase9_T4_fps_runbook.md`).
+- **Caveat:** the lab-PC timings were taken while BitTorrent loaded disk D: (not stopped: it is not the team's to stop).
+- **T4 (Colab, Umar; `fps_t4*.csv`):** 25.2 fps (`full640`), 12.4 fps (`full1280`), 10.4 fps (`tiled`); with MS1MV2 added, 24.1 / 12.1 / 10.1.
+  - The T4 is slower than the lab PC in `full640` detection (about 15–33 against 14–23 ms per frame) and in decoding (Colab's CPU: 12–25 against 4–6 ms).
+  - It is faster in the pre-registered `full1280` and `tiled` detection: tiled 68–126 against 97–120 ms per frame.
+- **Diagnostic: why the lab PC looked slower than a T4** (not pre-registered; `scripts/phase9_fps_diag.py`, outputs `outputs/video/phase9/fps_diag_*.json`).
+  - **Setup:** run on 1 December on the idle lab PC, with no other GPU job (Umar's guarantee: no process above 5% of the GPU); BitTorrent was still running. Frames: the first 300 frames of G507 and G330, at 720p.
+  - **Measured:** each detection call split into the onnxruntime network call (GPU) and the CPU rest (resize, normalisation, box decoding and NMS at the 0.02 floor, tile merging).
+
+  | Setup | `full640` total / GPU / CPU | `full1280` total / GPU / CPU | `tiled` total / GPU / CPU |
+  |---|---|---|---|
+  | Pipeline (torch first), one mode per run | 15.0 / 5.1 / 9.9 | 45.3 / 18.0 / 26.5 | 58.4 / 21.7 / 35.0 |
+  | onnxruntime only (no torch, its own cuDNN 9.27), one mode per run | 13.5 / 5.6 / 7.9 | 41.1 / 19.7 / 21.4 | 61.5 / 23.8 / 35.5 |
+  | onnxruntime only, cuDNN search "heuristic" | 14.9 / 6.1 / 8.4 | 42.4 / 19.6 / 22.9 | 56.8 / 23.1 / 33.5 |
+  | Pipeline, **modes alternating on every frame** (as `phase9_fps.py`) | 15.6 / 8.1 / 7.9 | **68.9 / 45.9 / 22.4** | **105.1 / 69.8 / 33.4** |
+  | Pipeline, modes alternating, "heuristic" | 14.0 / 6.8 / 8.2 | 67.2 / 45.2 / 22.0 | 94.5 / 64.0 / 34.9 |
+
+  (all in ms per frame)
+  - **Conclusion:** alternating the modes reproduces the pre-registered lab-PC rates: 14.5 and 9.5 fps, against 14.3 and 9.4. The extra cost is all in the GPU call, so it is not CPU contention.
+  - **What it is not:**
+    - the cuDNN setup: removing torch's cuDNN changes nothing;
+    - cuDNN's algorithm search: heuristic is not faster.
+
+    The remaining cause is onnxruntime 1.30's handling of a change of input shape between calls on this machine. Its internals were not examined further.
+  - **Why the T4 suffered less:** Colab installed the current `onnxruntime-gpu`, for CUDA 12 on Linux, which handles the alternation better. Its rows come from the same alternating script, so the T4 and lab-PC rows are comparable with each other but understate both machines. A T4 rerun with one mode per stream was not done.
+  - **Other findings:**
+    - About 60% of detection time is CPU work: box decoding and a pure-Python NMS over every candidate above the 0.02 score floor. The GPU stays in a low-power state (P2–P5, about 0.8–1.7 of 3.1 GHz) because it gets work in short bursts. Vectorising the post-processing, or raising the candidate floor before NMS, is the obvious speed-up. It is documented only, not applied (§11, decision 4).
+    - `envs/video` imports torch from the user site-packages (`%APPDATA%/Python/Python313/site-packages/torch`), not from the environment. This matters for reproducibility (§11).
+  - **One mode per stream, end to end** (`fps_labpc_sensitivity.csv`, diagnostic rows: the diagnostic's detection times plus the measured decode, embedding and tracking medians): 50.7 / 20.0 / 15.8 fps on the first 300 frames, and **36.7 / 17.4 / 14.1 fps** at the demo's face density (0.36 faces per frame), for `full640` / `full1280` / `tiled`.
+  - **For the demo:** the lab PC runs the `tiled` pipeline at about 14 fps, above the 10 fps floor. The pre-registered 9.4 fps stays in the tables as measured, with this explanation.
 
 ## 8. Part E: retrieval
 - **Rank-1 against the MEVID identity:**
@@ -344,13 +375,20 @@ Check 2's first formal run failed (75 of 100 faces identical). The check embedde
 1. **Final pipeline:** WebFace4M, R2, quality bar 23 px, ByteTrack with the face term (λ 0.5), FPIR 0.1, exact (Flat) search. This is the configuration for the Phase 10 thesis and demo.
 2. **Second quality gate (Abser):** the MagFace norm predicts errors among the tracks the bar keeps, on both splits; face height does not on confirmation. If adopted, its threshold must be pre-registered on new data, or on development only, before any further test.
 3. **Bar level:** confirmation error is lowest at 28–32 px (14.6%) and rises for the largest faces. Moving the bar now would be a data-driven change after the one look, so 23 px stays. A different bar needs new data.
-4. **Speed (Abser):** the lab PC runs `tiled` at 9.4 fps, under the 10 fps floor. Two options are backed by data:
+4. **Speed:** the pre-registered measurement (9.4 fps in `tiled`) understates the lab PC. Run as the pipeline runs (one detector mode per stream), it reaches about 14 fps in `tiled`, above the 10 fps floor (§7 diagnostic). No change of mode is needed for the demo. Possible speed-ups, **documented only: none is applied in Phase 9**, and the pipeline and all reported numbers are unchanged:
+   - vectorise the SCRFD post-processing (box decoding and the pure-Python NMS; about 60% of detection time is CPU work);
+   - raise the candidate score floor before NMS (now 0.02, the WIDER FACE protocol value). This would change the detections and needs a check against the Phase 5 recall table first;
    - detect on every 2nd frame: the S1 stress condition keeps IDF1 at 0.754 with the face term;
-   - use `full1280` (14 fps) on cameras where small faces matter less.
+   - a newer onnxruntime build, which may remove the shape-change overhead seen in the §7 diagnostic.
 
-   Choosing between them is a policy call; no tuning on MEVID.
+   Applying any of them is a decision for Abser, with a before/after check (detections identical, or a re-measured recall) in Phase 10.
+   
+   A Phase 10 rerun of `phase9_fps.py` with one mode per run would turn the diagnostic into the reported number.
 5. **Exploratory lead for future work:** the detector score separates errors strongly (B2). It was not tested here.
-6. **Environment maintenance for the Phase 10 reproduce-from-scratch check:** `envs/video` has two cuDNN versions (torch cu126 and onnxruntime's cu13 9.27). The popup is suppressed (`src/video/detect.py`), but aligning the packages belongs to the clean-checkout test.
+6. **Environment maintenance for the Phase 10 reproduce-from-scratch check:**
+   - `envs/video` has two cuDNN versions (torch cu126 and onnxruntime's cu13 9.27). The popup is suppressed (`src/video/detect.py`), and the diagnostic shows no speed effect.
+   - torch is imported from the user site-packages, not from the environment; isolate it (`PYTHONNOUSERSITE=1`, or install torch inside `envs/video`).
+   - The onnxruntime shape-change overhead is a reason to check a newer onnxruntime build.
 7. **Still deferred:** YouTube Faces usage terms, appendix T2, PaSC (access blocked).
 
 ## 12. Result tables
@@ -818,14 +856,36 @@ By rejected fraction (lowest mean face height first):
 | full1280 | WebFace4M + MS1MV2 (F4) | 0.361 | 85.148 | 11.744 |
 | tiled | WebFace4M | 0.361 | 114.216 | 8.755 |
 | tiled | WebFace4M + MS1MV2 (F4) | 0.361 | 122.648 | 8.153 |
+| full640 | WebFace4M, one mode per stream (diagnostic), first 300 frames | 0.025 | 19.712 | 50.73 |
+| full640 | WebFace4M, one mode per stream (diagnostic), demo face density | 0.361 | 27.281 | 36.656 |
+| full1280 | WebFace4M, one mode per stream (diagnostic), first 300 frames | 0.025 | 50.002 | 19.999 |
+| full1280 | WebFace4M, one mode per stream (diagnostic), demo face density | 0.361 | 57.571 | 17.37 |
+| tiled | WebFace4M, one mode per stream (diagnostic), first 300 frames | 0.025 | 63.148 | 15.836 |
+| tiled | WebFace4M, one mode per stream (diagnostic), demo face density | 0.361 | 70.717 | 14.141 |
 
 #### Part D: frame rate at 720p, T4 (end to end)
 
-_not available yet_
+| device | mode | backbones | median_ms_per_frame | fps |
+|---|---|---|---|---|
+| Tesla T4 | full640 | WebFace4M | 39.61 | 25.24 |
+| Tesla T4 | full640 | WebFace4M + MS1MV2 (F4) | 41.48 | 24.11 |
+| Tesla T4 | full1280 | WebFace4M | 80.53 | 12.42 |
+| Tesla T4 | full1280 | WebFace4M + MS1MV2 (F4) | 82.75 | 12.08 |
+| Tesla T4 | tiled | WebFace4M | 96.49 | 10.36 |
+| Tesla T4 | tiled | WebFace4M + MS1MV2 (F4) | 98.89 | 10.11 |
 
 #### Part D: per-stage medians, T4
 
-_not available yet_
+| clip | frames | faces_per_frame | tracks | ms_decode_resize | ms_detect_full640 | ms_detect_full1280 | ms_detect_tiled | ms_embed_wf4m_face | ms_embed_ms1_face | ms_magface_face | ms_track | ms_aggregate_track | ms_search_track | device |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 2018-05-14.17-05-00.17-10-00.admin.G329.r13.avi | 300 | 0.0 | 0 | 24.69 | 16.63 | 56.13 | 70.93 |  |  |  | 0.23 |  |  | Tesla T4 |
+| 2018-05-18.12-15-00.12-20-00.school.G330.r13.avi | 300 | 2.29 | 13 | 17.57 | 33.46 | 77.42 | 126.32 | 8.7 | 16.59 | 8.34 | 1.76 | 0.14 | 0.06 | Tesla T4 |
+| 2018-05-18.15-05-07.15-10-07.bus.G340.r13.avi | 300 | 0.0 | 0 | 15.05 | 17.23 | 61.87 | 77.23 |  |  |  | 0.27 |  |  | Tesla T4 |
+| 2018-05-18.10-40-01.10-45-01.bus.G505.r13.avi | 300 | 0.14 | 1 | 18.34 | 16.08 | 56.54 | 73.68 | 18.76 | 34.26 | 15.72 | 0.29 | 0.3 | 0.19 | Tesla T4 |
+| 2018-05-18.12-45-00.12-50-00.bus.G507.r13.avi | 300 | 5.39 | 10 | 18.75 | 24.37 | 62.35 | 82.3 | 6.62 | 14.68 | 7.78 | 1.75 | 0.31 | 0.08 | Tesla T4 |
+| 2018-05-18.11-55-01.12-00-00.school.G508.r13.avi | 300 | 0.0 | 0 | 19.39 | 16.32 | 57.08 | 72.53 |  |  |  | 0.25 |  |  | Tesla T4 |
+| 2018-05-18.14-10-00.14-15-00.school.G509.r13.avi | 300 | 0.05 | 0 | 19.34 | 18.27 | 61.32 | 81.32 | 19.92 | 34.59 | 15.54 | 0.3 |  |  | Tesla T4 |
+| 2018-05-16.18-00-01.18-05-01.school.G639.r13.avi | 300 | 0.0 | 0 | 11.52 | 15.42 | 54.47 | 67.58 |  |  |  | 0.14 |  |  | Tesla T4 |
 
 #### Part D: the F4 speed condition
 
