@@ -1,6 +1,7 @@
 """Phase 9 Part F qualitative check (REPORT_phase9.md section 0.6 F): 30 seeded identified demo tracks against the MEVID check-in photos.
 
     envs/video/Scripts/python.exe scripts/video_demo_check.py --sheet       # sheet + one montage per track (montages LOCAL ONLY: MEVA/MEVID images, in the gitignored demo folder)
+    envs/video/Scripts/python.exe scripts/video_demo_check.py --label umar      # labelling window: s same / d different / u unsure, b back, q quit (resumable)
     envs/video/Scripts/python.exe scripts/video_demo_check.py --summary labels_<name>.csv
 
 Montage: up to 5 evenly spaced faces of the track (frame crop around the box with 20% margin, 112 px high), then the best usable front check-in photo face of the
@@ -68,6 +69,50 @@ def sheet():
     print("sheet:", len(pick), "of", len(allt), "identified tracks ->", OUT, "; montages ->", MONT)
 
 
+VERDICT = {"s": "same", "d": "different", "u": "unsure"}
+
+
+def label(who):
+    """Labelling window (study C style): s = same person, d = different person, u = unsure, b = back, q = save and quit. Saved after every key; resumable."""
+    sheet = pd.read_csv(OUT / "sheet.csv")
+    f = OUT / f"labels_{who}.csv"
+    rows = {r["check_id"]: r for r in (pd.read_csv(f, dtype=str).fillna("").to_dict("records") if f.exists() else [])}
+    order = sheet.check_id.tolist()
+
+    def save():
+        pd.DataFrame([rows[k] for k in order if k in rows], columns=["check_id", "verdict", "comment"]).to_csv(f, index=False)
+
+    i = next((k for k, c in enumerate(order) if c not in rows), len(order))
+    while i < len(order):
+        c = order[i]
+        im = cv2.imread(str(MONT / f"{c}.png"))
+        im = cv2.resize(im, None, fx=2, fy=2, interpolation=cv2.INTER_CUBIC)
+        panel = np.zeros((150, max(im.shape[1], 700), 3), np.uint8)
+        prev = rows.get(c, {}).get("verdict", "")
+        lines = [f"{who}   {c}   {i + 1}/{len(order)}   (faces from the video; last tile = check-in photo of the predicted person)",
+                 "Is the person in the video the person in the photo?", "s = same    d = different    u = unsure",
+                 "b = back   q = save and quit   " + (("current: " + prev) if prev else "")]
+        for j, line in enumerate(lines):
+            cv2.putText(panel, line, (8, 24 + j * 30), cv2.FONT_HERSHEY_SIMPLEX, 0.55, (255, 255, 255), 1, cv2.LINE_AA)
+        canvas = np.zeros((im.shape[0] + panel.shape[0], panel.shape[1], 3), np.uint8)
+        canvas[:im.shape[0], :im.shape[1]] = im
+        canvas[im.shape[0]:] = panel
+        cv2.imshow("Demo check", canvas)
+        key = cv2.waitKey(0) & 0xFF
+        ch = chr(key) if key < 128 else ""
+        if ch in VERDICT:
+            rows[c] = {"check_id": c, "verdict": VERDICT[ch], "comment": rows.get(c, {}).get("comment", "")}
+            save()
+            i += 1
+        elif ch == "b" and i > 0:
+            i -= 1
+        elif ch == "q":
+            break
+    save()
+    cv2.destroyAllWindows()
+    print("saved", len(rows), "of", len(order), "to", f)
+
+
 def summary(f):
     lab = pd.read_csv(OUT / f)
     v = lab.verdict.str.strip().str.lower().value_counts()
@@ -80,5 +125,11 @@ if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--sheet", action="store_true")
     ap.add_argument("--summary")
+    ap.add_argument("--label", metavar="NAME", help="open the labelling window for labeler NAME (writes demo_check/labels_NAME.csv)")
     a = ap.parse_args()
-    sheet() if a.sheet else summary(a.summary)
+    if a.label:
+        label(a.label.lower())
+    elif a.sheet:
+        sheet()
+    else:
+        summary(a.summary)

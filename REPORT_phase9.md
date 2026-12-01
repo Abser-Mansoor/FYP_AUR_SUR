@@ -214,7 +214,7 @@ All results are in `outputs/video/phase9_checks.json`.
 | 3 | pass | Pipeline templates equal `aggregate.py` (R2), 50 of 50. |
 | 4 | pass | Quality-bar unit test. |
 | 5 | pass | FAISS Flat equals exact search, synthetic and on the 3,188 real probes at every gallery size. |
-| 6 | after the final commit | Persons are disjoint (99 development, 52 confirmation; counted by the check). The order check needs the confirmation files committed after ee9534f. |
+| 6 | pass | Persons are disjoint (99 development, 52 confirmation). The §0b commit (frozen configuration) precedes the commit of the confirmation results (f6acb17). |
 | 7 | pass | Byte-identical reruns: development stage, confirmation recomputed into a temporary folder, retrieval (apart from timings), and the demo tracks and labels for G507. |
 
 Check 2's first formal run failed (75 of 100 faces identical). The check embedded each face alone, while the pipeline embeds all faces of a frame together, and the batch size changes the last bits on the GPU (cosine ≥ 0.9999998). With the pipeline's batch, all 100 are identical. The check was corrected; the pipeline code was not changed.
@@ -906,6 +906,7 @@ _not available yet_
 - `check4_quality_bar_unit_test`: {"cases_passed": true, "n_random": 10000, "passed": true, "random_heights_withheld_iff_below_23px": true}
 - `check5_faiss_flat_equals_exact_search`: {"note": "the Part E probes are checked again in scripts/phase9_retrieval.py", "passed": true, "synthetic_100": true, "synthetic_1000": true, "synthetic_10000": true}
 - `check5_faiss_flat_equals_exact_search_real_probes`: {"passed": true, "per_gallery_size": {"100": true, "1000": true, "10000": true}}
+- `check6_split_disjoint_and_0b_before_confirmation`: {"confirmation_results_first_commit": 1796110868, "disjoint": true, "frozen_config_first_commit": 1795676261, "n_conf_persons": 52, "n_conf_tracklets": 891, "n_dev_persons": 99, "n_dev_tracklets": 2297, "order_ok": true, "passed": true}
 - `check7_reruns_identical`: {"confirmation_identical": true, "demo_labels_identical": true, "demo_tracks_identical": true, "dev_stage_identical": true, "passed": true, "retrieval_identical_except_timings": true}
 
 <!-- TABLES:END -->

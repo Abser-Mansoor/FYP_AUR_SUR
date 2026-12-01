@@ -47,6 +47,17 @@
    "10000": true
   }
  },
+ "check6_split_disjoint_and_0b_before_confirmation": {
+  "confirmation_results_first_commit": 1796110868,
+  "disjoint": true,
+  "frozen_config_first_commit": 1795676261,
+  "n_conf_persons": 52,
+  "n_conf_tracklets": 891,
+  "n_dev_persons": 99,
+  "n_dev_tracklets": 2297,
+  "order_ok": true,
+  "passed": true
+ },
  "check7_reruns_identical": {
   "confirmation_identical": true,
   "demo_labels_identical": true,

@@ -1,6 +1,7 @@
 """Phase 9 B3 visual audit (REPORT_phase9.md section 0.4). The sheet (outputs/video/mevid/audit/sheet.csv) is written by `scripts/mevid_errors.py --stage dev`.
 
     envs/video/Scripts/python.exe scripts/mevid_audit.py --montages          # one PNG per audit id in outputs/video/mevid/audit/montages/ (LOCAL ONLY: MEVID images, gitignored)
+    envs/video/Scripts/python.exe scripts/mevid_audit.py --label umar           # labelling window: 1-9/0 toggle tags, Enter = next, b = back, q = quit (resumable)
     envs/video/Scripts/python.exe scripts/mevid_audit.py --agreement labels_umar.csv labels_abser.csv
 
 Montage: 5 evenly spaced usable faces of the tracklet (the chip cropped around the face box with 20% margin, scaled to 112 px high), then gallery photos A and B (the best usable front
@@ -57,6 +58,62 @@ def montages():
     print("montages:", len(sheet), "->", out)
 
 
+KEYS = {str((i + 1) % 10): t for i, t in enumerate(TAGS)}  # keys 1..9 and 0 toggle the 10 tags
+
+
+def label(who):
+    """Labelling window (study C style). Keys: 1-9 and 0 toggle the tags shown on screen, Enter or Space = done with this tracklet (saved),
+    b = back one tracklet, q = save and quit. Resumable: done tracklets are skipped; labels go to audit/labels_<who>.csv after every tracklet.
+    A tracklet saved with no tag means no tag applies."""
+    sheet = pd.read_csv(AUD / "sheet.csv")
+    f = AUD / f"labels_{who}.csv"
+    done = pd.read_csv(f, dtype=str).fillna("") if f.exists() else pd.DataFrame(columns=["audit_id", *TAGS, "comment"])
+    rows = {r["audit_id"]: r for r in done.to_dict("records")}
+    order = sheet.audit_id.tolist()
+
+    def save():
+        pd.DataFrame([rows[k] for k in order if k in rows], columns=["audit_id", *TAGS, "comment"]).to_csv(f, index=False)
+
+    i = next((k for k, a_id in enumerate(order) if a_id not in rows), len(order))
+    while i < len(order):
+        a_id = order[i]
+        cur = {t: rows.get(a_id, {}).get(t, "") == "1" for t in TAGS}
+        while True:
+            im = cv2.imread(str(AUD / "montages" / f"{a_id}.png"))
+            im = cv2.resize(im, None, fx=2, fy=2, interpolation=cv2.INTER_CUBIC)
+            panel = np.zeros((300, max(im.shape[1], 760), 3), np.uint8)
+            lines = [f"{who}   {a_id}   {i + 1}/{len(order)}   (5 probe faces, then gallery photos A and B)"]
+            lines += [f"[{'x' if cur[t] else ' '}] {k}  {t.replace('_', ' ')}" for k, t in KEYS.items()]
+            lines += ["Enter/Space = next (saved)   b = back   q = save and quit"]
+            for j, line in enumerate(lines):
+                col = (0, 255, 255) if line.startswith("[x]") else (255, 255, 255)
+                cv2.putText(panel, line, (8, 22 + j * 24), cv2.FONT_HERSHEY_SIMPLEX, 0.55, col, 1, cv2.LINE_AA)
+            canvas = np.zeros((im.shape[0] + panel.shape[0], panel.shape[1], 3), np.uint8)
+            canvas[:im.shape[0], :im.shape[1]] = im
+            canvas[im.shape[0]:] = panel
+            cv2.imshow("MEVID audit", canvas)
+            key = cv2.waitKey(0) & 0xFF
+            ch = chr(key) if key < 128 else ""
+            if ch in KEYS:
+                cur[KEYS[ch]] = not cur[KEYS[ch]]
+            elif key in (13, 10, 32):
+                rows[a_id] = {"audit_id": a_id, **{t: ("1" if cur[t] else "") for t in TAGS}, "comment": rows.get(a_id, {}).get("comment", "")}
+                save()
+                i += 1
+                break
+            elif ch == "b" and i > 0:
+                i -= 1
+                break
+            elif ch == "q":
+                save()
+                cv2.destroyAllWindows()
+                print("saved", len(rows), "of", len(order), "to", f)
+                return
+    save()
+    cv2.destroyAllWindows()
+    print("all", len(order), "tracklets labelled ->", f)
+
+
 def kappa(a, b):
     a, b = np.asarray(a, int), np.asarray(b, int)
     po = np.mean(a == b)
@@ -83,5 +140,11 @@ if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--montages", action="store_true")
     ap.add_argument("--agreement", nargs=2)
+    ap.add_argument("--label", metavar="NAME", help="open the labelling window for labeler NAME (writes audit/labels_NAME.csv)")
     a = ap.parse_args()
-    montages() if a.montages else agreement(*a.agreement)
+    if a.label:
+        label(a.label.lower())
+    elif a.montages:
+        montages()
+    else:
+        agreement(*a.agreement)
