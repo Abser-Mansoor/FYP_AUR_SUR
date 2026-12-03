@@ -1,0 +1,11 @@
+tag,wrong_n,wrong_share_both,correct_n,correct_share_both
+not_face_or_back,120,0.0667,40,0.0000
+profile,120,0.4250,40,0.3750
+blur,120,0.3417,40,0.2000
+occlusion,120,0.0833,40,0.0250
+low_light_or_ir,120,0.0500,40,0.0000
+tiny,120,0.0000,40,0.0000
+wrong_person_in_tracklet,120,0.3333,40,0.3250
+gallery_mismatch,120,0.0167,40,0.0250
+look_alike,120,0.0000,40,0.7000
+nothing_visible,120,0.0250,40,0.0000

@@ -200,7 +200,7 @@ Computed on the development split only (2,297 tracklets of 99 train-split person
   - **One mode per stream, as the pipeline runs:** detection takes 15 / 45 / 58 ms per frame, and end to end at the demo's face density the rate is **37 / 17 / 14 fps**. That is above the floor (diagnostic, §7).
   - **Ruled out:** contention, and the two-cuDNN setup.
 - **Retrieval:** at 10⁴ entries, HNSW returns the same top-1 as exact search for 91.6% of probes and queries in 0.21 ms instead of 0.54 ms (batch 1, one thread). At 10² and 10³ it is exact or nearly so (100% and 99.1%). Low-resolution TinyFace padding lowers Rank-1 as the gallery grows, as stated in §0.8.
-- **MEVA demo (8 cameras, 72,000 frames):** 171 face tracks; 62 identified, 62 unknown, 47 low quality. Primary coverage is 81.6% pooled, and no clip is below the 60% floor. The offline rate is 10.4 fps pooled. Identity on MEVA is qualitative: no labels exist. The 30-track check is pending.
+- **MEVA demo (8 cameras, 72,000 frames):** 171 face tracks; 62 identified, 62 unknown, 47 low quality. Primary coverage is 81.6% pooled, and no clip is below the 60% floor. The offline rate is 10.4 fps pooled. Identity on MEVA is qualitative: no labels exist. In the 30-track check, a person found no obvious mismatch (24 same, 6 unsure), but at these face sizes the check is weak.
 
 ## 2. What was built
 - `configs/video.yaml` block `final`; WebFace4M alias `adaface_wf4m` (`recognizer_arch`, `recognizer_flip`).
@@ -237,7 +237,31 @@ Check 2's first formal run failed (75 of 100 faces identical). The check embedde
   - Two cameras stand out: 339 (83.8%) and 424 (70.9%).
   - 29.8% of errors come from the worst 10% of persons.
   - One confusion pattern recurs: predicted person 230 appears in 5 of the 10 most frequent confusions.
-- **B3 audit.** Pending: two labelers, 160 montages (`outputs/video/mevid/audit/`). The agreement and taxonomy tables are injected below once `scripts/mevid_audit.py --agreement` has run.
+- **B3 audit** (`outputs/video/mevid/audit/`: `agreement.csv`, `taxonomy.csv`, both labellers' files, `key.csv`).
+  - **Labellers:** Raghib and Umar, independently, all 160 tracklets: 120 wrong decisions with mean face height ≥ 23 px and 40 correct controls, shuffled and blind. The third file, `labels_abser.csv`, is empty and is not used.
+  - **Cohen's kappa:**
+    - good (≥ 0.6) for occlusion (0.87), nothing visible (0.66), not a face (0.64) and profile (0.60);
+    - moderate for blur (0.43);
+    - poor for low light or IR (0.17) and gallery mismatch (0.07), which the labellers read differently, so these two are not interpreted;
+    - "tiny" was never used (kappa 1.0 trivially): the sample is above the 23 px bar by design.
+  - **Tag shares** (a tag counts when both labellers set it), wrong decisions (n = 120) against correct controls (n = 40):
+
+    | Tag | Wrong | Correct |
+    |---|---|---|
+    | profile | 42.5% | 37.5% |
+    | blur | 34.2% | 20.0% |
+    | occlusion | 8.3% | 2.5% |
+    | not a face | 6.7% | 0% |
+    | low light | 5.0% | 0% |
+    | nothing visible | 2.5% | 0% |
+
+  - **Reading.**
+    - Pose and blur are common in this low-resolution footage whether the decision was right or wrong. What separates the errors is more **blur**, **occlusion** and **non-faces** (back of head, hair). This matches B5, where the MagFace norm, the yaw proxy and the Laplacian predict errors among the kept tracklets.
+  - **Two tags reconciled after labelling** (no relabelling):
+    - **look alike** is defined only when A and B show different people, which is never the case for a correct control (A and B are then the same person). It is therefore reported on the **120 errors only**: Raghib set it 0 times and Umar 2 times, raw agreement 118 / 120 (98.3%); kappa is not informative for so rare a tag. The ticks on controls (the overall kappa 0.76 and the 70% share) are an artefact of the photo layout and are not used. The reading: the true and the predicted person look clearly different, so the errors are **not** confusions between similar-looking people. They come from probe faces that carry too little identity.
+    - **wrong person in tracklet** is **dropped**. Its guide definition merged two meanings: the crops switch between people, or the crops show someone other than both photos. The labels cannot separate them, and the tag is set about as often for errors (Raghib 59, Umar 55 of 120) as for controls (20 and 14 of 40). Whether MEVID tracklets themselves mix people was not checked.
+    - Only 2.5% of errors show nothing visible to explain them.
+    - Shares only, without CIs (descriptive, §0.4). With 40 controls, the wrong-vs-correct differences are indicative, not tested.
 - **B4 fixes.** None adopted (§0b). Two of them hurt:
   - The frame filter removed informative faces.
   - Cohort normalisation with low-resolution TinyFace crops lowered the score of exactly the hard, low-resolution probes.
@@ -359,7 +383,10 @@ Check 2's first formal run failed (75 of 100 faces identical). The check embedde
   - **G329:** its 5 minutes show one face track. The clip was drawn by the seeded rule before any run.
   - **Pooled:** 81.6% coverage, no clip below the 60% floor (D2a), 10.4 fps offline.
 - **Many tracks are "unknown".** MEVA shows people who are not in the 170-person MEVID gallery, so this is the expected behaviour of an open-set system. It is not a measured error rate.
-- **Qualitative check:** 30 seeded identified tracks, each shown next to the predicted person's check-in photo (`outputs/video/phase9/demo_check/`). Pending: one team member labels them same / different / unsure.
+- **Qualitative check** (`outputs/video/phase9/demo_check/`): 30 seeded identified tracks, each next to the predicted person's check-in photo, judged by one team member (file `labels_abser.csv`). Result: 24 same, 0 different, 6 unsure.
+  - The labeller reports that the video faces were too small to tell people apart conclusively. When no clear difference was visible, the track was marked "same"; only the clearest uncertain cases were marked "unsure".
+  - So the check shows only that **no obvious mismatch** was seen. It does not show that the 24 identities are correct, and it gives no estimate of the demo's accuracy (MEVA has no identity labels).
+  - It agrees with the MEVID audit: at these face sizes even people struggle to judge identity.
 - **Videos:** the annotated videos stay on the lab PC (`outputs/video/phase9/demo/`, gitignored).
 
 ## 10. Limitations
@@ -569,11 +596,33 @@ Check 2's first formal run failed (75 of 100 faces identical). The check embedde
 
 #### B3: audit agreement (Cohen's kappa)
 
-_not available yet_
+| tag | kappa | share_labeler1 | share_labeler2 |
+|---|---|---|---|
+| not_face_or_back | 0.6415 | 0.0938 | 0.0563 |
+| profile | 0.602 | 0.475 | 0.55 |
+| blur | 0.4329 | 0.4188 | 0.475 |
+| occlusion | 0.8698 | 0.0813 | 0.075 |
+| low_light_or_ir | 0.1677 | 0.0688 | 0.225 |
+| tiny | 1.0 | 0.0 | 0.0 |
+| wrong_person_in_tracklet | 0.4741 | 0.4938 | 0.4313 |
+| gallery_mismatch | 0.0675 | 0.0312 | 0.2812 |
+| look_alike | 0.7621 | 0.175 | 0.2562 |
+| nothing_visible | 0.6571 | 0.025 | 0.0312 |
 
 #### B3: audit taxonomy (both labelers agree)
 
-_not available yet_
+| tag | wrong_n | wrong_share_both | correct_n | correct_share_both |
+|---|---|---|---|---|
+| not_face_or_back | 120 | 0.0667 | 40 | 0.0 |
+| profile | 120 | 0.425 | 40 | 0.375 |
+| blur | 120 | 0.3417 | 40 | 0.2 |
+| occlusion | 120 | 0.0833 | 40 | 0.025 |
+| low_light_or_ir | 120 | 0.05 | 40 | 0.0 |
+| tiny | 120 | 0.0 | 40 | 0.0 |
+| wrong_person_in_tracklet | 120 | 0.3333 | 40 | 0.325 |
+| gallery_mismatch | 120 | 0.0167 | 40 | 0.025 |
+| look_alike | 120 | 0.0 | 40 | 0.7 |
+| nothing_visible | 120 | 0.025 | 40 | 0.0 |
 
 #### B5: residual quality test, development
 
@@ -956,7 +1005,9 @@ By rejected fraction (lowest mean face height first):
 
 #### Part F: qualitative check of 30 identified demo tracks (one labeler)
 
-_not available yet_
+| n | same | different | unsure | labeler |
+|---|---|---|---|---|
+| 30 | 24 | 0 | 6 | labels_abser.csv |
 
 #### Acceptance checks
 

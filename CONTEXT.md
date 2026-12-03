@@ -35,7 +35,7 @@ Last hand edit: 2026-11-19.
 | 6 Core video pipeline and tracker validation | done; approved and merged into `main` (`3d5d6f6`) | `REPORT_phase6.md` |
 | 7 Per-track aggregation (ChokePoint + YouTube Faces + CAFace arm) | done; finalized on `main` (`f58cbec`); headline: aggregation helps where single frames fail | `REPORT_phase7.md` |
 | 8 Held-out open set (MEVID), frame-quality reject test, tracker choice, restoration gate | done; pushed on branch `phase_8` (60e5db9; protocol 55c8741); H1 and H2 supported | `REPORT_phase8.md` |
-| 9 Final pipeline, error investigation, quality bar, FPS, retrieval, MEVA demo | results complete on branch `phase_9` (§0 afffa7c and §0b ee9534f committed before the results; results commit pending); H1 and H2 supported on the confirmation split; pending: audit labels, T4 frame rate, 30-track demo check | `REPORT_phase9.md` |
+| 9 Final pipeline, error investigation, quality bar, FPS, retrieval, MEVA demo | results complete on branch `phase_9` (§0 afffa7c and §0b ee9534f committed before the results; results in f6acb17 and later); H1 and H2 supported on the confirmation split; audit, T4 and demo check done | `REPORT_phase9.md` |
 | 10 Consolidation | planned | `research/Sprint_Notes/Sprint_2_implementation_plan.md` |
 
 Key Phase 1/2 facts you may need: alignment lifts TinyFace Rank-1 from about 25% to about 67-70% (diagnostic only; resize-only stays the official baseline). On SurvFace the plain Laplacian low-sharpness bin is size-confounded; use the size-controlled bin `sharp_bin_sz` and the strict dark bin `lum_bin10` (details in `REPORT_phase2.md`).
@@ -235,7 +235,7 @@ Budget about 2.7 GB (4.6 GB if the OSDFace weights fallback zip is needed). Each
   - A cuDNN popup (two cuDNN versions in `envs/video`) blocked unattended jobs. It is suppressed in `src/video/detect.py`, and detections are unchanged.
   - Check 2's first run used the wrong batch size; the check was corrected, not the code.
   - Lab-PC timings were taken while BitTorrent loaded disk D:.
-  - Pending: audit labels (2 labelers), T4 frame rate (Umar, Colab), 30-track demo check. Decisions for Phase 10 are in §11 of the report.
+  - Completed later: T4 frame rate (Colab), the FPS diagnostic (the pre-registered lab-PC rate is understated by alternating detector modes; about 14 fps in `tiled` with one mode per stream), the audit (Raghib and Umar), and the 30-track demo check (no obvious mismatch; weak at these face sizes). Decisions for Phase 10 are in §11 of the report.
 
 <!-- STATUS:BEGIN -->
 Generated 2026-10-15 14:29 by `scripts/update_context.py` (read-only scan of the files below).

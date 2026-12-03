@@ -1,0 +1,11 @@
+tag,kappa,share_labeler1,share_labeler2
+not_face_or_back,0.6415,0.0938,0.0563
+profile,0.6020,0.4750,0.5500
+blur,0.4329,0.4188,0.4750
+occlusion,0.8698,0.0813,0.0750
+low_light_or_ir,0.1677,0.0688,0.2250
+tiny,1.0000,0.0000,0.0000
+wrong_person_in_tracklet,0.4741,0.4938,0.4313
+gallery_mismatch,0.0675,0.0312,0.2812
+look_alike,0.7621,0.1750,0.2562
+nothing_visible,0.6571,0.0250,0.0312
