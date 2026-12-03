@@ -351,7 +351,7 @@ Check 2's first formal run failed (75 of 100 faces identical). The check embedde
   - **Why the T4 suffered less:** Colab installed the current `onnxruntime-gpu`, for CUDA 12 on Linux, which handles the alternation better. Its rows come from the same alternating script, so the T4 and lab-PC rows are comparable with each other but understate both machines. A T4 rerun with one mode per stream was not done.
   - **Other findings:**
     - About 60% of detection time is CPU work: box decoding and a pure-Python NMS over every candidate above the 0.02 score floor. The GPU stays in a low-power state (P2–P5, about 0.8–1.7 of 3.1 GHz) because it gets work in short bursts. Vectorising the post-processing, or raising the candidate floor before NMS, is the obvious speed-up. It is documented only, not applied (§11, decision 4).
-    - `envs/video` imports torch from the user site-packages (`%APPDATA%/Python/Python313/site-packages/torch`), not from the environment. This matters for reproducibility (§11).
+    - `envs/video` takes torch from the system Python (`--system-site-packages`, a documented choice in `MODEL_INVENTORY.md` §4), installed in the user site-packages (`%APPDATA%/Python/Python313/site-packages/torch`). This matters for reproducibility (§11).
   - **One mode per stream, end to end** (`fps_labpc_sensitivity.csv`, diagnostic rows: the diagnostic's detection times plus the measured decode, embedding and tracking medians): 50.7 / 20.0 / 15.8 fps on the first 300 frames, and **36.7 / 17.4 / 14.1 fps** at the demo's face density (0.36 faces per frame), for `full640` / `full1280` / `tiled`.
   - **For the demo:** the lab PC runs the `tiled` pipeline at about 14 fps, above the 10 fps floor. The pre-registered 9.4 fps stays in the tables as measured, with this explanation.
 
@@ -414,7 +414,7 @@ Check 2's first formal run failed (75 of 100 faces identical). The check embedde
 5. **Exploratory lead for future work:** the detector score separates errors strongly (B2). It was not tested here.
 6. **Environment maintenance for the Phase 10 reproduce-from-scratch check:**
    - `envs/video` has two cuDNN versions (torch cu126 and onnxruntime's cu13 9.27). The popup is suppressed (`src/video/detect.py`), and the diagnostic shows no speed effect.
-   - torch is imported from the user site-packages, not from the environment; isolate it (`PYTHONNOUSERSITE=1`, or install torch inside `envs/video`).
+   - torch comes from the system Python's user site-packages (`--system-site-packages`, documented); for a frozen reproduction, install torch inside `envs/video`.
    - The onnxruntime shape-change overhead is a reason to check a newer onnxruntime build.
 7. **Still deferred:** YouTube Faces usage terms, appendix T2, PaSC (access blocked).
 

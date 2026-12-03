@@ -1,0 +1,75 @@
+{
+ "A_clone_vs_stored": {
+  "chokepoint_eyes_csv_byte_identical": true,
+  "detections": {
+   "identical": {
+    "dets": true,
+    "frame_idx": true,
+    "frames": true,
+    "kps": true,
+    "shape": true
+   },
+   "only_in_first": [],
+   "only_in_second": [
+    "unreadable"
+   ]
+  },
+  "embed": {
+   "identical": {
+    "det_id": true,
+    "emb_adaface": true,
+    "lap_var": true,
+    "lum": true,
+    "mag_norm": true
+   },
+   "only_in_first": [],
+   "only_in_second": []
+  },
+  "embed_webface4m": {
+   "identical": {
+    "det_id": true,
+    "emb_adaface_wf4m": true
+   },
+   "only_in_first": [],
+   "only_in_second": []
+  },
+  "tracks_csv_byte_identical": true
+ },
+ "A_detection_and_tracking_identical": true,
+ "A_embeddings_identical": true,
+ "B_clone_vs_main_same_environment": {
+  "embed": {
+   "identical": {
+    "det_id": true,
+    "emb_adaface": true,
+    "lap_var": true,
+    "lum": true,
+    "mag_norm": true
+   },
+   "only_in_first": [],
+   "only_in_second": []
+  },
+  "embed_webface4m": {
+   "identical": {
+    "det_id": true,
+    "emb_adaface_wf4m": true
+   },
+   "only_in_first": [],
+   "only_in_second": []
+  }
+ },
+ "B_embeddings_identical": true,
+ "clip": "P1E_S1_C1",
+ "clone": "D:\\FYP_repro",
+ "clone_clean": true,
+ "clone_commit": "467e2d4f2276b045fa2fb68b98e76fdab30dde8d",
+ "note": "passed = the clean checkout reproduces every stored output of the clip (ground truth, detections, tracks, both embeddings) byte for byte, with envs/video on opencv-python 4.13.0.92 (reinstalled 2026-12-03 after a 5.1.0 install on 2026-12-01 had changed the crop warp; REPORT_phase10.md section 8)",
+ "opencv_dist": [
+  "opencv_python-4.13.0.92.dist-info"
+ ],
+ "opencv_installed": [
+  "2026-12-03 11:46"
+ ],
+ "opencv_now": "4.13.0",
+ "passed": true
+}

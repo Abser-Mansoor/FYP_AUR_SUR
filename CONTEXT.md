@@ -35,8 +35,8 @@ Last hand edit: 2026-11-19.
 | 6 Core video pipeline and tracker validation | done; approved and merged into `main` (`3d5d6f6`) | `REPORT_phase6.md` |
 | 7 Per-track aggregation (ChokePoint + YouTube Faces + CAFace arm) | done; finalized on `main` (`f58cbec`); headline: aggregation helps where single frames fail | `REPORT_phase7.md` |
 | 8 Held-out open set (MEVID), frame-quality reject test, tracker choice, restoration gate | done; pushed on branch `phase_8` (60e5db9; protocol 55c8741); H1 and H2 supported | `REPORT_phase8.md` |
-| 9 Final pipeline, error investigation, quality bar, FPS, retrieval, MEVA demo | results complete on branch `phase_9` (§0 afffa7c and §0b ee9534f committed before the results; results in f6acb17 and later); H1 and H2 supported on the confirmation split; audit, T4 and demo check done | `REPORT_phase9.md` |
-| 10 Consolidation | planned | `research/Sprint_Notes/Sprint_2_implementation_plan.md` |
+| 9 Final pipeline, error investigation, quality bar, FPS, retrieval, MEVA demo | done; merged into `main` (467e2d4); H1 and H2 supported on the held-out confirmation split | `REPORT_phase9.md` |
+| 10 Consolidation | done; pushed on branch `phase_10`: consolidated report, reproduce-from-scratch check (passed after restoring OpenCV 4.13.0.92), final slides, MODEL_INVENTORY update | `REPORT_phase10.md` |
 
 Key Phase 1/2 facts you may need: alignment lifts TinyFace Rank-1 from about 25% to about 67-70% (diagnostic only; resize-only stays the official baseline). On SurvFace the plain Laplacian low-sharpness bin is size-confounded; use the size-controlled bin `sharp_bin_sz` and the strict dark bin `lum_bin10` (details in `REPORT_phase2.md`).
 
@@ -236,6 +236,13 @@ Budget about 2.7 GB (4.6 GB if the OSDFace weights fallback zip is needed). Each
   - Check 2's first run used the wrong batch size; the check was corrected, not the code.
   - Lab-PC timings were taken while BitTorrent loaded disk D:.
   - Completed later: T4 frame rate (Colab), the FPS diagnostic (the pre-registered lab-PC rate is understated by alternating detector modes; about 14 fps in `tiled` with one mode per stream), the audit (Raghib and Umar), and the 30-track demo check (no obvious mismatch; weak at these face sizes). Decisions for Phase 10 are in §11 of the report.
+- (2026-12-03) Phase 10 on branch `phase_10` (plan `research/Sprint_Notes/Phase10_plan.md`). Done:
+  - `REPORT_phase10.md`: the consolidated FYP I report in thesis-chapter structure, no new experiment;
+  - the reproduce-from-scratch check (`scripts/phase10_repro_check.py`): a clean clone of 467e2d4 reran ChokePoint P1E_S1_C1;
+  - final slides, as a Slides artifact made by Claude (private until shared);
+  - a `MODEL_INVENTORY.md` §6 for the WebFace4M backbone.
+  Reproduce check: passed. Every stored output of the clip (ground truth, detections, tracks, both embeddings) is reproduced byte for byte. On the way it found that `opencv-python` 5.1.0 had been installed into `envs/video` on 2026-12-01 12:55 (not by Claude), which changed the crop warp. At Umar's request `opencv-python==4.13.0.92` (GUI build) was reinstalled on 2026-12-03. **Keep `envs/video` on OpenCV 4.13.0.92.**
+  Phase 9 audit: Raghib and Umar labelled; `labels_abser.csv` is empty. The demo check is in `labels_abser.csv`.
 
 <!-- STATUS:BEGIN -->
 Generated 2026-10-15 14:29 by `scripts/update_context.py` (read-only scan of the files below).

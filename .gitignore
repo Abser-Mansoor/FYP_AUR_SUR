@@ -119,3 +119,4 @@ outputs/video/studyC/Abser/img/
 /outputs/video/phase9/demo/
 /outputs/video/mevid/audit/montages/
 *.mp4
+!/outputs/video/phase10_repro_check.json

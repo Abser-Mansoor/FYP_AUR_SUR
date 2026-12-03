@@ -92,3 +92,18 @@ Inference only. Code is vendored under `src/sr/vendor/` (provenance in `src/sr/v
 |---|---|---|---|---|---|
 | Zero-DCE++ | github.com/Li-Chongyi/Zero-DCE_extension | commit 09f202b690f82da939b8e6ec8535960ae97ad8bd; `models/weights/zerodce/Epoch99.pth` (from `Zero-DCE++/snapshots_Zero_DCE++/`) | ca8855b90df9a80fa4195a831f33d3476b1964f787eb70602797c773067f3b84 | CC BY-NC 4.0, academic use (README statement; no LICENSE file) | low-light arm, scale_factor 1 |
 | NAFNet-GoPro-width64 | github.com/megvii-research/NAFNet, official Google Drive link of the README | commit 2b4af71ebe098a92a75910c233a3965a3e93ede4; `models/weights/nafnet/NAFNet-GoPro-width64.pth` | 329d3ab4077b8d6b7ff61de376e483714667960bf85be027bf4335cda701196f | MIT | deblur arm (native and pre-128) |
+
+## 6. Phase 9 final pipeline (added 2026-12-03)
+| Item | Source | Version / file | SHA-256 | Licence and terms | Use |
+|---|---|---|---|---|---|
+| AdaFace IR-101 WebFace4M | github.com/mk-minchul/AdaFace pretrained models, the same backbone as CAFace (`scripts/phase5_fetch_models.py`) | `models/caface/adaface_ir101_webface4m.ckpt`, loaded through `src/recognizer.py` as alias `adaface_wf4m` (network `adaface`, flip off) | 0a379dbaf7d79573d1ff63f317c0296f3adfb637b9c00b6234fdcc53a77a0f61 | code MIT. The training data is WebFace4M, a subset of WebFace260M, distributed for non-commercial research under its own agreement; we treat the weights as research-use only (the current WebFace260M text was not re-checked) | **final backbone** (Phase 9 D4) |
+| MagFace iresnet100 MS1MV2 | as §1 | as §1 | cfeba792dada… (§1) | as §1 | quality value (raw norm) for the R2 rule and the quality analyses |
+| SCRFD det_10g | as §4 | as §4 | as §4 | as §4 | detector; mode per camera from `scripts/video_mode_calibrate.py` |
+| FAISS | `faiss-cpu` 1.15.1 (PyPI) | `IndexFlatIP` (final), `IndexHNSWFlat` (Part E comparison) | - | MIT | gallery search (`src/video/index.py`) |
+
+**Environment notes (Phase 9):**
+- `envs/video` still uses the system Python's torch 2.14.0+cu126 (`--system-site-packages`, §4). That torch lives in the user site-packages (`%APPDATA%\Python\Python313\site-packages`). onnxruntime-gpu 1.30.0 brings its own cuDNN 9.27 for CUDA 13 (`nvidia-cudnn-cu13`), so two cuDNN versions are loaded in one process.
+- `src/video/detect.py` sets the Windows error mode, so that a lazily loaded cuDNN engine library cannot block an unattended job with a popup. Detections are unchanged (Phase 9 §0.7, checks 2 and 7).
+- The speed diagnostic (`REPORT_phase9.md` §7) shows no speed effect of the two-cuDNN setup.
+- For a frozen reproduction, isolate torch inside the environment and align the cuDNN packages (`REPORT_phase10.md` §10).
+- **2026-12-01 12:55:** `opencv-python` 5.1.0 was installed into `envs/video` with pip (not by Claude), replacing OpenCV 4.13.0. All Phase 1–9 results were computed with 4.13.0. Under 5.1 the aligned crops warp slightly differently, so embeddings rerun now differ from the stored ones (cosine median 0.9999, minimum 0.97; `REPORT_phase10.md` §8). **2026-12-03:** `opencv-python==4.13.0.92` (the version and build that produced the results, GUI build) was reinstalled into `envs/video`. The stored embeddings reproduce exactly again (`outputs/video/phase10_repro_check.json`, `passed: true`).
